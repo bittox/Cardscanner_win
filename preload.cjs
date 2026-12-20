@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('cards', {
+  appVersion: () => ipcRenderer.invoke('app-version'),
   exportBinder: (name, xml) => ipcRenderer.invoke('export-binder', name, xml),
   importBinder: () => ipcRenderer.invoke('import-binder'),
   expansions: () => ipcRenderer.invoke('expansions'),

@@ -98,6 +98,11 @@ function initializeLanguage() {
   };
 }
 initializeLanguage();
+window.cards.appVersion().then(version => {
+  const label = $('app-version');
+  label.textContent = `v${version}`;
+  label.hidden = false;
+}).catch(error => console.error('App version:', error.message));
 
 const language = () => $('language').value;
 const normalize = text => String(text ?? '').toLowerCase().normalize('NFD')

@@ -87,6 +87,7 @@ handle('import-binder', async () => {
     await file.close();
   }
 });
+handle('app-version', () => app.getVersion());
 handle('expansions', () => expansions);
 handle('pokedex', () => pokedex);
 handle('card', (language, id) => request(language, '/' + encodeURIComponent(id)));
