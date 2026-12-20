@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: https://assets.tcgdex.net https://img.pokemondb.net/sprites/scarlet-violet/icon/; object-src 'none'; base-uri 'none'">
+  <title>Kartenarchiv</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="renderer.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="mark" aria-hidden="true">✦</span> Kartenarchiv</div>
+    <nav aria-label="Ansichten">
+      <button id="scan-tab" aria-current="page">⌑　 Scanner</button>
+      <button id="binder-tab">▤　 Binder</button>
+      <ul id="binder-nav" class="binder-nav" aria-label="Sammlungen" hidden></ul>
+      <button id="pokedex-tab">◉　 Pokédex</button>
+      <button id="themes-tab"><span aria-hidden="true">◈　 </span>Themes</button>
+    </nav>
+    <div class="sidebar-foot">Pokémon Sammelkarten</div>
+  </aside>
+  <main>
+    <header class="theme-art app-header">
+      <div class="header-content">
+        <span>DEIN KARTENARCHIV</span>
+        <div class="header-actions"><span id="summary"></span><select id="ui-language" aria-label="Oberflächensprache"><option value="en">English</option><option value="de">Deutsch</option></select><button id="theme" type="button" aria-pressed="false">Dunkelmodus</button></div>
+      </div>
+      <span id="active-theme-symbol" class="theme-symbol" aria-hidden="true"></span>
+    </header>
+    <section id="scanner">
+      <h1>Karte scannen</h1>
+      <p class="intro">Erkenne eine Karte, vergleiche Marktpreise und lege sie in deinen Binder.</p>
+      <div class="workspace">
+        <section class="panel camera-panel">
+          <div class="panel-head"><h2>Kamera</h2><select id="language" aria-label="Kartensprache"><option value="de">Deutsch</option><option value="en">Englisch</option></select></div>
+          <label class="expansion-field" for="expansion">
+            <span>Erweiterung auf Cardmarket</span>
+            <select id="expansion"><option value="">Alle Erweiterungen</option></select>
+          </label>
+          <div class="viewfinder" id="viewfinder">
+            <video id="video" autoplay muted playsinline></video>
+            <div class="guide" id="guide" aria-hidden="true"></div>
+            <span id="camera-hint">Kamera starten oder ein Kartenfoto öffnen</span>
+          </div>
+          <div class="actions">
+            <button type="button" class="primary" id="camera">Kamera starten</button>
+            <button type="button" id="capture" disabled>Scannen</button>
+            <button type="button" id="upload">Foto öffnen</button>
+            <input id="photo" type="file" accept="image/*" hidden>
+          </div>
+          <select id="device" aria-label="Kameraquelle" hidden></select>
+        </section>
+        <section class="panel lookup">
+          <h2>Kartenabgleich</h2>
+          <form id="lookup-form">
+            <input id="query" type="search" aria-label="Kartenname oder Kartennummer" placeholder="Name oder Nr., z. B. Pikachu 025" required>
+            <button class="primary">Suchen</button>
+          </form>
+          <p id="status" role="status">Halte die Karte innerhalb des Rahmens oder suche im Katalog.</p>
+          <div id="results"></div>
+          <div id="details"></div>
+        </section>
+      </div>
+    </section>
+    <section id="binder" hidden>
+      <div class="binder-heading">
+        <div class="binder-heading-copy">
+          <h1 id="binder-title">Dein Binder</h1>
+          <p class="intro">Durchsuche deine lokal gespeicherten Sammlungen.</p>
+        </div>
+        <div class="binder-heading-aside">
+          <button id="refresh-binder-prices" type="button">Preise aktualisieren</button>
+          <dl class="binder-stats" aria-label="Binderstatistik">
+            <div class="panel"><dt>Karten</dt><dd id="binder-stat-cards"></dd></div>
+            <div class="panel"><dt>Cardmarket</dt><dd id="binder-stat-cardmarket"></dd></div>
+            <div class="panel"><dt>TCGplayer</dt><dd id="binder-stat-tcgplayer"></dd></div>
+            <div class="panel"><dt>Duplikate</dt><dd id="binder-stat-duplicates"></dd></div>
+          </dl>
+        </div>
+      </div>
+      <div class="binder-controls">
+        <select id="collection-filter" aria-label="Sammlung filtern"></select>
+        <input id="binder-query" type="search" placeholder="Name, Set oder Nummer" aria-label="Binder durchsuchen">
+        <select id="binder-sort" aria-label="Karten sortieren">
+          <option value="default">Standardreihenfolge</option>
+          <option value="dex">Nach Pokédex-Nummer</option>
+          <option value="price-asc">Wert aufsteigend</option>
+          <option value="price-desc">Wert absteigend</option>
+        </select>
+        <form id="new-collection"><input id="collection-name" required maxlength="60" placeholder="Name der Sammlung" aria-label="Name der neuen Sammlung"><button class="primary">Sammlung anlegen</button></form>
+      </div>
+      <p id="binder-status" role="status"></p>
+      <p id="binder-price-status" role="status" hidden></p>
+      <details class="panel binder-admin">
+        <summary>Binderverwaltung</summary>
+        <div class="actions">
+          <select id="manage-binder" aria-label="Binder zur Verwaltung"></select>
+          <button id="default-binder" type="button">Als Standard setzen</button>
+          <button id="export-binder" type="button">XML exportieren</button>
+          <button id="import-binder" type="button">XML importieren</button>
+          <button id="remove-binder" type="button" class="danger">Binder löschen</button>
+        </div>
+        <p id="manage-status" role="status"></p>
+      </details>
+      <div id="collection-cards"></div>
+    </section>
+    <section id="pokedex" aria-labelledby="pokedex-title" hidden>
+      <h1 id="pokedex-title">Pokédex</h1>
+      <div class="pokedex-controls">
+        <input id="pokedex-query" type="search" placeholder="Pokémon-Name oder Pokédex-Nummer" aria-label="Pokédex durchsuchen">
+        <label><input id="pokedex-owned" type="checkbox" role="switch"> In Kollektion</label>
+        <a class="pokedex-sprite-credit" href="https://pokemondb.net/sprites" target="_blank" rel="noopener noreferrer">Sprites von PokémonDB</a>
+      </div>
+      <p id="pokedex-status" role="status"></p>
+      <ul id="pokedex-list"></ul>
+    </section>
+    <section id="themes" aria-labelledby="themes-title" hidden>
+      <h1 id="themes-title">Themes</h1>
+      <p class="intro">Wähle einen Pokémon-Typ und eine Vorschau für den Hell- oder Dunkelmodus.</p>
+      <ul id="theme-list" class="theme-list"></ul>
+    </section>
+  </main>
+  <dialog id="pokedex-dialog" aria-labelledby="pokedex-card-title">
+    <form method="dialog" class="pokedex-dialog-header">
+      <h2 id="pokedex-card-title"></h2>
+      <button autofocus>Schließen</button>
+    </form>
+    <p id="pokedex-card-empty" hidden>Zu diesem Pokémon gibt es keine Karten in deinen Bindern.</p>
+    <div id="pokedex-cards"></div>
+  </dialog>
+  <dialog id="move-dialog" aria-labelledby="move-title" aria-describedby="move-card-name">
+    <form id="move-form">
+      <h2 id="move-title">Karte verschieben</h2>
+      <p id="move-card-name"></p>
+      <label for="move-target">Zielbinder</label>
+      <select id="move-target" required autofocus></select>
+      <p id="move-status" role="status" hidden></p>
+      <div class="actions">
+        <button id="cancel-move" type="button">Abbrechen</button>
+        <button class="primary" type="submit">Verschieben</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <form method="dialog">
+      <h2 id="delete-title">Binder löschen</h2>
+      <p id="delete-description"></p>
+      <div class="actions">
+        <button value="cancel" autofocus>Abbrechen</button>
+        <button value="delete" class="danger">Binder löschen</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
+
