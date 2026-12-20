@@ -839,11 +839,22 @@ function renderResults(matches, lang, selected = 0) {
   if (matches.length) selectResult(selected, !document.activeElement?.matches('input, select, textarea'));
 }
 
-function ocrNumbers(text) {
-  return new Set([...text.matchAll(/([a-z0-9]{1,9})\s*[/|]\s*([a-z0-9]{1,9})/gi)]
-    .filter(([, left, right]) => /[0-9]/.test(left + right))
-    .map(([, left]) => number(left.toLowerCase().replace(/(?<=[0-9])[oil]/g,
-      char => char === 'o' ? '0' : '1'))));
+function ocrNumbers(text, weight, scores) {
+  for (const line of text.toLowerCase().split(/\r?\n/)) {
+    for (const [, left, right] of line.matchAll(/\b([a-z0-9]{1,9})\s*[/|⁄]\s*([a-z0-9]{1,9})\b/g)) {
+      if (!/^[a-z]{0,4}[0-9oil]{1,4}$/.test(right) || !/\d/.test(left + right)) continue;
+      if (/^[a-z]{0,4}\d{1,4}[a-z]?$/.test(left)) {
+        const id = number(left);
+        scores.set(id, Math.max(scores.get(id) ?? 0, weight));
+      }
+      // Try OCR lookalikes only in the numeric part, preserving real prefixes such as TG and GG.
+      const parts = left.match(/^([a-z]{0,4}?)([0-9oil]{1,4})$/);
+      if (parts && /[oil]/.test(parts[2])) {
+        const id = number(parts[1] + parts[2].replace(/[oil]/g, char => char === 'o' ? '0' : '1'));
+        scores.set(id, Math.max(scores.get(id) ?? 0, weight - 4));
+      }
+    }
+  }
 }
 
 function oneEditAway(left, right) {
@@ -855,14 +866,20 @@ function oneEditAway(left, right) {
 }
 
 function scanEvidence(result) {
-  const title = normalize(result.title);
+  const titles = result.title.split(/\r?\n/).map(normalize).filter(Boolean);
   const firstLines = result.full.split(/\r?\n/).slice(0, 7).map(normalize);
-  const words = title.split(' ').filter(Boolean);
+  const numbers = new Map();
+  for (const area of result.numberAreas) ocrNumbers(area, 12, numbers);
+  ocrNumbers(result.footer, 12, numbers);
+  ocrNumbers(result.full, 7, numbers);
   return {
-    titles: [title, ...firstLines].filter(Boolean),
-    phrases: new Set(words.flatMap((_, index) =>
-      [1, 2, 3].map(length => words.slice(index, index + length).join(' ')))),
-    numbers: ocrNumbers(result.footer + '\n' + result.full)
+    titles: [...titles, ...firstLines.filter(Boolean)],
+    phrases: [...new Set(titles.flatMap(line => {
+      const words = line.split(' ');
+      return words.flatMap((_, index) =>
+        [1, 2, 3].map(length => words.slice(index, index + length).join(' ')));
+    }))],
+    numbers
   };
 }
 
@@ -877,12 +894,12 @@ function scoreCard(card, text, evidence) {
   }
   const exact = evidence.titles.some(line => line === name);
   const contained = evidence.titles.some(line => (' ' + line + ' ').includes(' ' + name + ' '));
-  const printed = evidence.numbers.has(id);
+  const printed = evidence.numbers.get(id) ?? 0;
   const fuzzy = !contained && name.length >= 5 &&
-    [...evidence.phrases].some(phrase => oneEditAway(name, phrase));
+    evidence.phrases.some(phrase => oneEditAway(name, phrase));
   if (!contained && !fuzzy && !printed) return 0;
   return (exact ? 15 : contained ? 12 : fuzzy ? 7 : 0) +
-    (printed ? 10 : 0) + name.length / 200;
+    printed + (printed && (contained || fuzzy) ? 4 : 0) + name.length / 200;
 }
 
 function artworkSignature(source, x, y, width, height) {
@@ -1007,21 +1024,37 @@ async function scan(source, x, y, width, height) {
   $('results').replaceChildren();
   $('status').textContent = t("Texterkennung läuft. Beim ersten Scan werden Sprachdaten geladen …", "Reading the card. The first scan downloads language data …");
   try {
-    const region = async (offset, fraction, enhance) => {
+    // Freeze the camera frame so every crop and the artwork come from the same exposure.
+    const snapshot = document.createElement('canvas');
+    const snapshotScale = Math.min(1, 1800 / width, 2400 / height);
+    snapshot.width = Math.max(1, Math.round(width * snapshotScale));
+    snapshot.height = Math.max(1, Math.round(height * snapshotScale));
+    snapshot.getContext('2d').drawImage(source, x, y, width, height,
+      0, 0, snapshot.width, snapshot.height);
+    const region = async (left, top, widthFraction, heightFraction, enhance) => {
       const canvas = document.createElement('canvas');
-      const scale = Math.min(3, 1500 / width, 1800 / (height * fraction));
-      canvas.width = Math.max(1, Math.round(width * scale));
-      canvas.height = Math.max(1, Math.round(height * fraction * scale));
+      const cropWidth = snapshot.width * widthFraction;
+      const cropHeight = snapshot.height * heightFraction;
+      const scale = Math.min(3, 1500 / cropWidth, 1800 / cropHeight);
+      canvas.width = Math.max(1, Math.round(cropWidth * scale));
+      canvas.height = Math.max(1, Math.round(cropHeight * scale));
       const context = canvas.getContext('2d');
+      context.imageSmoothingQuality = 'high';
       if (enhance) context.filter = 'grayscale(1) contrast(1.45)';
-      context.drawImage(source, x, y + height * offset, width, height * fraction,
+      context.drawImage(snapshot, snapshot.width * left, snapshot.height * top, cropWidth, cropHeight,
         0, 0, canvas.width, canvas.height);
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.94));
+      const type = enhance ? 'image/png' : 'image/jpeg';
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, type, 0.94));
       return new Uint8Array(await blob.arrayBuffer());
     };
-    const artwork = artworkSignature(source, x, y, width, height);
-    const regions = await Promise.all([region(0, 0.25, true), region(0.73, 0.27, true),
-      region(0, 1, false)]);
+    const artwork = artworkSignature(snapshot, 0, 0, snapshot.width, snapshot.height);
+    const regions = await Promise.all([
+      region(0, 0, 1, 0.25, true),
+      region(0, 0.73, 1, 0.27, true),
+      region(0, 0.83, 0.62, 0.17, true),
+      region(0.38, 0.83, 0.62, 0.17, true),
+      region(0, 0, 1, 1, false)
+    ]);
     const result = await window.cards.recognize(regions, lang);
     if (task === revision) await search('', { ...scanEvidence(result), artwork }, task, lang, expansion);
   } catch (error) {
