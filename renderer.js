@@ -866,6 +866,7 @@ function oneEditAway(left, right) {
 }
 
 const cardVariantSuffix = / (ex|gx|v|vmax|vstar)$/;
+const regionalPrefix = /^(?:alolan?|galar(?:ian)?|hisui(?:an)?|paldean?) /;
 
 function scanEvidence(result) {
   const titles = (result.title + '\n' + result.nameLine).split(/\r?\n/)
@@ -902,35 +903,83 @@ function scoreCard(card, text, evidence) {
   const printed = evidence.numbers.get(id) ?? 0;
   const suffix = name.match(cardVariantSuffix);
   const baseName = suffix ? name.slice(0, -suffix[0].length) : name;
+  const species = baseName.replace(regionalPrefix, '');
   const readsEx = evidence.header.some(line =>
     line.includes(' ' + baseName + ' ex ') || line.includes(' ' + baseName + 'ex '));
   const explicitEx = readsEx && suffix?.[1] === 'ex';
   const partial = baseName !== name && evidence.titles.some(line =>
     (' ' + line + ' ').includes(' ' + baseName + ' '));
+  const regional = species !== baseName && evidence.header.some(line => line.includes(' ' + species + ' '));
   const fuzzy = !contained && name.length >= 5 &&
     evidence.phrases.some(phrase => oneEditAway(name, phrase));
-  let nameScore = exact ? 13 : contained || partial ? 12 : fuzzy ? 7 : 0;
+  let nameScore = exact ? 13 : contained || partial ? 12 : regional ? 10 : fuzzy ? 7 : 0;
   if (explicitEx) nameScore = 23;
   else if (readsEx) nameScore = Math.min(nameScore, 6);
   if (!nameScore && !printed) return 0;
   return nameScore + printed + (printed && nameScore ? 4 : 0) + name.length / 200;
 }
 
-function artworkSignature(source, x, y, width, height) {
+const referenceArtwork = new Map();
+
+function artworkCanvas() {
   const canvas = document.createElement('canvas');
-  canvas.width = 12;
-  canvas.height = 9;
-  const context = canvas.getContext('2d');
-  context.drawImage(source, x + width * 0.18, y + height * 0.19, width * 0.64,
-    height * 0.30, 0, 0, canvas.width, canvas.height);
-  const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
-  const colors = [];
-  for (let index = 0; index < rgba.length; index += 4) {
-    colors.push(rgba[index] - rgba[index + 1], rgba[index + 2] - rgba[index + 1]);
+  canvas.width = 20;
+  canvas.height = 14;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.imageSmoothingQuality = 'high';
+  return context;
+}
+
+function artworkSignature(context, source, x, y, width, height, angle = 0) {
+  const { width: sampleWidth, height: sampleHeight } = context.canvas;
+  context.resetTransform();
+  context.clearRect(0, 0, sampleWidth, sampleHeight);
+  context.translate(sampleWidth / 2, sampleHeight / 2);
+  context.scale(sampleWidth / (width * 0.64), sampleHeight / (height * 0.30));
+  // Rotate around the card center, then select the motif above it.
+  context.translate(0, height * 0.16);
+  context.rotate(-angle);
+  context.translate(-x - width / 2, -y - height / 2);
+  context.drawImage(source, 0, 0);
+  const rgba = context.getImageData(0, 0, sampleWidth, sampleHeight).data;
+  const tone = [], redGreen = [], blueGreen = [];
+  for (let i = 0; i < rgba.length; i += 4) {
+    const [red, green, blue] = rgba.subarray(i, i + 3);
+    tone.push(0.299 * red + 0.587 * green + 0.114 * blue);
+    redGreen.push(red - green);
+    blueGreen.push(blue - green);
   }
-  // Compare color patterns even when the camera exposure differs from the reference.
-  const typicalColor = colors.reduce((sum, value) => sum + Math.abs(value), 0) / colors.length;
-  return colors.map(value => value / Math.max(8, typicalColor));
+  return [tone, redGreen, blueGreen].map(values => {
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    const centered = values.map(value => value - mean);
+    // Keep nearly flat samples from matching exposure noise.
+    const norm = Math.sqrt(Math.max(16 * values.length,
+      centered.reduce((sum, value) => sum + value * value, 0)));
+    return centered.map(value => value / norm);
+  });
+}
+
+function artworkSimilarity(reference, sample) {
+  const correlations = reference.map((channel, i) =>
+    channel.reduce((sum, value, j) => sum + value * sample[i][j], 0));
+  return correlations[0] * 0.55 + (correlations[1] + correlations[2]) * 0.225;
+}
+
+function scanArtwork(frame) {
+  const context = artworkCanvas();
+  const signatures = [];
+  for (const inset of [0, 0.08, 0.12, 0.16]) {
+    for (const angle of [-0.08, 0, 0.08]) {
+      for (const shiftY of [-0.035, 0, 0.035]) {
+        for (const shiftX of [-0.06, 0, 0.06]) {
+          signatures.push(artworkSignature(context, frame, frame.width * (inset + shiftX),
+            frame.height * (inset + shiftY), frame.width * (1 - 2 * inset),
+            frame.height * (1 - 2 * inset), angle));
+        }
+      }
+    }
+  }
+  return signatures;
 }
 
 function enhanceScanText(context, width, height) {
@@ -968,29 +1017,35 @@ function enhanceScanText(context, width, height) {
 
 async function rankByArtwork(matches, signatures, lang) {
   const limit = 30;
-  const isVariant = match => cardVariantSuffix.test(normalize(match.card.name));
-  const variants = matches.filter(isVariant).slice(0, limit / 2);
-  const regular = matches.filter(match => !isVariant(match)).slice(0, limit / 2);
-  const selected = new Set([...variants, ...regular]);
-  // Give both groups a chance to match the artwork when OCR misses a stylized suffix.
-  for (const match of matches) {
+  const available = matches.filter(match => match.card.image);
+  const variants = available.filter(match => cardVariantSuffix.test(normalize(match.card.name)));
+  const regional = available.filter(match => regionalPrefix.test(normalize(match.card.name)));
+  const selected = new Set(available.slice(0, 12));
+  // Keep similar names in the image shortlist when OCR misses a regional prefix or suffix.
+  for (const match of [...variants.slice(0, 9), ...regional.slice(0, 9), ...available]) {
     if (selected.size >= limit) break;
     selected.add(match);
   }
   const candidates = [...selected];
   await Promise.all(candidates.map(async match => {
     try {
-      const bytes = await window.cards.referenceImage(lang, match.card.id);
-      if (!bytes) return;
-      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
-      try {
-        const reference = artworkSignature(bitmap, 0, 0, bitmap.width, bitmap.height);
-        const difference = Math.min(...signatures.map(signature => reference.reduce((sum, value, index) =>
-          sum + Math.abs(value - signature[index]), 0) / reference.length));
-        match.score += Math.max(0, 9 * (1 - difference));
-      } finally {
-        bitmap.close();
+      const key = lang + ':' + match.card.id;
+      let reference = referenceArtwork.get(key);
+      if (!reference) {
+        const bytes = await window.cards.referenceImage(lang, match.card.id);
+        if (!bytes) return;
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
+        try {
+          reference = artworkSignature(artworkCanvas(), bitmap, 0, 0, bitmap.width, bitmap.height);
+          if (referenceArtwork.size >= 180) referenceArtwork.delete(referenceArtwork.keys().next().value);
+          referenceArtwork.set(key, reference);
+        } finally {
+          bitmap.close();
+        }
       }
+      const similarity = Math.max(...signatures.map(sample => artworkSimilarity(reference, sample)));
+      // Weak image matches leave the text order alone.
+      match.score += Math.max(0, (similarity - 0.32) * 20);
     } catch {
       // Keep the text score when the reference image is unavailable.
     }
@@ -1164,9 +1219,7 @@ async function scan(source, x, y, width, height) {
       const blob = await new Promise(resolve => canvas.toBlob(resolve, type, 0.94));
       return new Uint8Array(await blob.arrayBuffer());
     };
-    const artwork = [0, 0.08, 0.12, 0.16].map(inset => artworkSignature(snapshot,
-      snapshot.width * inset, snapshot.height * inset,
-      snapshot.width * (1 - 2 * inset), snapshot.height * (1 - 2 * inset)));
+    const artwork = scanArtwork(snapshot);
     const regions = await Promise.all([
       region(0, 0, 1, 0.25, true),
       region(0.20, 0.13, 0.48, 0.09, true),
