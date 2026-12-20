@@ -1,41 +1,41 @@
 # Kartenarchiv
 
-Windows-Desktop-App mit Electron für Pokémon-Sammelkarten auf Deutsch und Englisch.
+An Electron desktop app for scanning and organizing German and English Pokémon trading cards on Windows.
 
-## Start
+## Getting started
 
-Die portable Windows-EXE für x64 gibt es unter [GitHub Releases](https://github.com/bittox/Cardscanner_win/releases/latest). Die heruntergeladene Datei lässt sich direkt starten.
+Download the portable Windows x64 executable from [GitHub Releases](https://github.com/bittox/Cardscanner_win/releases/latest) and run it directly.
 
-### Aus dem Quellcode starten
+### Run from source
 
-Node.js (ab Version 22) mit npm installieren. Im Projektordner ausführen:
+Install Node.js 22 or later with npm and run these commands from the project directory.
 
 ```powershell
 npm install
 npm start
 ```
 
-### Windows-EXE bauen
+### Build the Windows executable
 
-Unter Windows nach `npm ci` den Befehl `npm run dist:win` ausführen. Die portable EXE landet im Ordner `dist`. Der Dateiname enthält die Version aus `package.json`.
+On Windows, run `npm ci` followed by `npm run dist:win`. The portable executable is written to `dist`, with the version from `package.json` in its filename.
 
-## Nutzung
+## Usage
 
-1. Kartensprache wählen und die Kamera starten. Bei mehreren Kameras lässt sich die Quelle im Auswahlfeld wechseln. Alternativ ein Foto öffnen oder nach Name und Nummer suchen.
-2. Die Karte bei gutem Licht gerade in den Rahmen halten und **Scannen** drücken. Die Texterkennung nutzt Name und Kartennummer, um mögliche Drucke vorzuschlagen.
-3. Den passenden Treffer auswählen. Die App zeigt verfügbare Preise von Cardmarket in EUR und TCGplayer in USD, wie sie TCGdex bereitstellt.
-4. Eine Sammlung wählen und **Zum Binder** drücken. Im Binder lassen sich weitere Sammlungen anlegen, Einträge filtern und einzelne Exemplare entfernen. Ein Klick auf das Kartenbild lädt die Preise erneut.
+1. Select the card language and start the camera. If several cameras are connected, select the one you want from the dropdown. You can also open a photo or search by card name and number.
+2. In good lighting, hold the card straight inside the frame and click **Scannen** (Scan). The app reads the card name and number to suggest possible printings.
+3. Select the matching printing. The app displays available Cardmarket prices in EUR and TCGplayer prices in USD, as provided by TCGdex.
+4. Choose a collection and click **Zum Binder** (Add to Binder). In the binder, you can create more collections, filter entries, and remove individual copies. Click a card image to refresh its prices.
 
-Die Erkennung läuft lokal. Der erste Scan benötigt Internet für die OCR-Sprachdaten. Der TCGdex-Katalog, Kartenbilder und Preisabfragen benötigen ebenfalls Internet. Sammlungen werden lokal im Electron-Benutzerprofil gespeichert. Marktpreise beziehen sich auf die jeweils ausgewiesene Preisart und Druckvariante. Zustand, Grading und individuelle Verkaufskosten fließen nicht ein.
+Text recognition runs locally. The first scan needs an internet connection to download the OCR language data. The TCGdex catalog, card images, and price lookups also require internet access. Collections are stored locally in the Electron user profile. Market prices apply to the displayed price type and printing and exclude card condition, grading, and individual selling costs.
 
-## Erweiterungsfilter
+## Expansion filter
 
-Das Dropdown beim Scanner verwendet einen lokalen Cardmarket-Stand mit 746 Einträgen aus dem öffentlich einsehbaren I.R.I.S-Verzeichnis (`cardmarket_expansions.json`). Die Zuordnung zu TCGdex basiert auf eindeutigen französischen oder englischen Setnamen. Verknüpfte Einträge erscheinen in der gewählten Kartensprache und schränken sowohl Scan als auch manuelle Suche ein. Einträge ohne Zuordnung oder ohne deutschen bzw. englischen Katalog bleiben ausgegraut. Der Stand wird lokal mitgeliefert.
+The scanner dropdown uses a bundled snapshot of 746 Cardmarket entries from the public I.R.I.S. directory (`cardmarket-expansions.json`). Entries are matched to TCGdex by unique French or English set names. Linked expansions appear in the selected card language and filter both scan results and manual searches. Entries without a match or a catalog in the selected language are grayed out.
 
-## Binderverwaltung
+## Managing binders
 
-Im Bereich **Binder** die **Binderverwaltung** aufklappen. Dort lässt sich der gewählte Binder als Standard für neue Karten setzen, als XML exportieren oder nach Bestätigung löschen. Ein XML-Import erstellt einen eigenen Binder mit den gespeicherten Karten, Sprachen und Stückzahlen. Ist der Name bereits vergeben, erhält der importierte Binder eine fortlaufende Nummer. Wird der Standardbinder gelöscht, übernimmt der erste verbleibende Binder diese Rolle.
+In **Binder**, expand **Binderverwaltung** (Manage Binders). You can set the selected binder as the default for new cards, export it as XML, or delete it after confirmation. Importing an XML file creates a separate binder with the saved cards, languages, and quantities. If the name is already in use, the app appends a number. If you delete the default binder, the first remaining binder becomes the default.
 
 ## Themes
 
-Unter **Themes** lassen sich Pokémon-Typ und Hell- oder Dunkelmodus für die gesamte Oberfläche wählen. Die Typ-Symbole und die Basisfarben stammen aus der Typentabelle im bereitgestellten Screenshot von [PokéWiki](https://www.pokewiki.de/Typen). Die Symbole liegen lokal als PNG vor.
+Under **Themes**, choose a Pokémon type and light or dark mode for the entire interface. The type icons and base colors come from the [PokéWiki type chart](https://www.pokewiki.de/Typen). The icons are bundled as PNG files.
