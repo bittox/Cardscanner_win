@@ -1,13 +1,14 @@
 {
   "name": "cardscanner-win",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "dist:win": "electron-builder --win portable --x64 --publish never"
+    "dist:win": "electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
+    "electron-updater": "6.8.11",
     "tesseract.js": "^6.0.1"
   },
   "devDependencies": {
@@ -18,6 +19,11 @@
     "appId": "io.github.bittox.cardscanner",
     "productName": "Kartenarchiv",
     "artifactName": "Kartenarchiv-${version}-Windows-${arch}.exe",
+    "publish": {
+      "provider": "github",
+      "owner": "bittox",
+      "repo": "Cardscanner_win"
+    },
     "asar": false,
     "files": [
       "*.cjs",

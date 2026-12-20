@@ -145,5 +145,13 @@ app.whenReady().then(() => {
   });
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.loadFile('index.html');
+
+  if (app.isPackaged && process.platform === 'win32') {
+    const { autoUpdater } = require('electron-updater');
+    autoUpdater.on('error', error => console.error('Automatic update:', error.message));
+    autoUpdater.checkForUpdatesAndNotify().catch(() => {
+      // The updater emits the error above. Offline starts still open normally.
+    });
+  }
 });
 app.on('window-all-closed', () => app.quit());

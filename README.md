@@ -4,7 +4,9 @@ An Electron desktop app for scanning and organizing German and English Pokémon 
 
 ## Getting started
 
-Download the portable Windows x64 executable from [GitHub Releases](https://github.com/bittox/Cardscanner_win/releases/latest) and run it directly.
+Download and run the Windows x64 installer from [GitHub Releases](https://github.com/bittox/Cardscanner_win/releases/latest). If you are using the portable 0.1.0 release, run the installer once to switch to automatic updates.
+
+The installed app checks GitHub Releases when it starts, downloads available updates in the background, and installs them when you close the app.
 
 ### Run from source
 
@@ -17,7 +19,7 @@ npm start
 
 ### Build the Windows executable
 
-On Windows, run `npm ci` followed by `npm run dist:win`. The portable executable is written to `dist`, with the version from `package.json` in its filename.
+On Windows, run `npm ci` followed by `npm run dist:win`. The installer, its blockmap, and `latest.yml` are written to `dist`. Attach all three to the GitHub release for the version in `package.json`.
 
 ## Usage
 
