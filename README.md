@@ -4,12 +4,20 @@ Windows-Desktop-App mit Electron für Pokémon-Sammelkarten auf Deutsch und Engl
 
 ## Start
 
+Die portable Windows-EXE für x64 gibt es unter [GitHub Releases](https://github.com/bittox/Cardscanner_win/releases/latest). Die heruntergeladene Datei lässt sich direkt starten.
+
+### Aus dem Quellcode starten
+
 Node.js (ab Version 22) mit npm installieren. Im Projektordner ausführen:
 
 ```powershell
 npm install
 npm start
 ```
+
+### Windows-EXE bauen
+
+Unter Windows nach `npm ci` den Befehl `npm run dist:win` ausführen. Die portable EXE landet im Ordner `dist`. Der Dateiname enthält die Version aus `package.json`.
 
 ## Nutzung
 
