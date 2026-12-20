@@ -91,7 +91,7 @@ handle('expansions', () => expansions);
 handle('pokedex', () => pokedex);
 handle('card', (language, id) => request(language, '/' + encodeURIComponent(id)));
 handle('ocr', async (regions, language) => {
-  if (!Array.isArray(regions) || regions.length !== 5 ||
+  if (!Array.isArray(regions) || regions.length !== 6 ||
       regions.some(image => !(image instanceof Uint8Array) || image.length > 5_000_000)) {
     throw Error('Ungültiges Bild.');
   }
@@ -101,13 +101,14 @@ handle('ocr', async (regions, language) => {
   });
   try {
     const engine = await worker;
-    const [title, footer, leftNumber, rightNumber, full] = regions;
+    const [title, nameLine, footer, leftNumber, rightNumber, full] = regions;
     const read = async (image, mode) => {
       const { data } = await engine.recognize(Buffer.from(image), { tessedit_pageseg_mode: mode });
       return data.text;
     };
     return {
       title: await read(title, '11'),
+      nameLine: await read(nameLine, '7'),
       footer: await read(footer, '11'),
       numberAreas: [await read(leftNumber, '6'), await read(rightNumber, '6')],
       full: await read(full, '11')

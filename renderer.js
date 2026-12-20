@@ -865,8 +865,12 @@ function oneEditAway(left, right) {
   return left.slice(index + (left.length === right.length ? 1 : 0)) === right.slice(index + 1);
 }
 
+const cardVariantSuffix = / (ex|gx|v|vmax|vstar)$/;
+
 function scanEvidence(result) {
-  const titles = result.title.split(/\r?\n/).map(normalize).filter(Boolean);
+  const titles = (result.title + '\n' + result.nameLine).split(/\r?\n/)
+    .map(line => normalize(line.replace(/×/g, 'x')).replace(/\be\s+x\b/g, 'ex'))
+    .filter(Boolean);
   const firstLines = result.full.split(/\r?\n/).slice(0, 7).map(normalize);
   const numbers = new Map();
   for (const area of result.numberAreas) ocrNumbers(area, 12, numbers);
@@ -874,6 +878,7 @@ function scanEvidence(result) {
   ocrNumbers(result.full, 7, numbers);
   return {
     titles: [...titles, ...firstLines.filter(Boolean)],
+    header: titles.map(line => ' ' + line + ' '),
     phrases: [...new Set(titles.flatMap(line => {
       const words = line.split(' ');
       return words.flatMap((_, index) =>
@@ -895,14 +900,20 @@ function scoreCard(card, text, evidence) {
   const exact = evidence.titles.some(line => line === name);
   const contained = evidence.titles.some(line => (' ' + line + ' ').includes(' ' + name + ' '));
   const printed = evidence.numbers.get(id) ?? 0;
-  const baseName = name.replace(/ (?:ex|gx|v|vmax|vstar)$/, '');
+  const suffix = name.match(cardVariantSuffix);
+  const baseName = suffix ? name.slice(0, -suffix[0].length) : name;
+  const readsEx = evidence.header.some(line =>
+    line.includes(' ' + baseName + ' ex ') || line.includes(' ' + baseName + 'ex '));
+  const explicitEx = readsEx && suffix?.[1] === 'ex';
   const partial = baseName !== name && evidence.titles.some(line =>
     (' ' + line + ' ').includes(' ' + baseName + ' '));
   const fuzzy = !contained && name.length >= 5 &&
     evidence.phrases.some(phrase => oneEditAway(name, phrase));
-  if (!contained && !partial && !fuzzy && !printed) return 0;
-  return (exact ? 15 : contained || partial ? 12 : fuzzy ? 7 : 0) +
-    printed + (printed && (contained || partial || fuzzy) ? 4 : 0) + name.length / 200;
+  let nameScore = exact ? 13 : contained || partial ? 12 : fuzzy ? 7 : 0;
+  if (explicitEx) nameScore = 23;
+  else if (readsEx) nameScore = Math.min(nameScore, 6);
+  if (!nameScore && !printed) return 0;
+  return nameScore + printed + (printed && nameScore ? 4 : 0) + name.length / 200;
 }
 
 function artworkSignature(source, x, y, width, height) {
@@ -957,7 +968,16 @@ function enhanceScanText(context, width, height) {
 
 async function rankByArtwork(matches, signatures, lang) {
   const limit = 30;
-  const candidates = matches.slice(0, limit);
+  const isVariant = match => cardVariantSuffix.test(normalize(match.card.name));
+  const variants = matches.filter(isVariant).slice(0, limit / 2);
+  const regular = matches.filter(match => !isVariant(match)).slice(0, limit / 2);
+  const selected = new Set([...variants, ...regular]);
+  // Give both groups a chance to match the artwork when OCR misses a stylized suffix.
+  for (const match of matches) {
+    if (selected.size >= limit) break;
+    selected.add(match);
+  }
+  const candidates = [...selected];
   await Promise.all(candidates.map(async match => {
     try {
       const bytes = await window.cards.referenceImage(lang, match.card.id);
@@ -975,7 +995,7 @@ async function rankByArtwork(matches, signatures, lang) {
       // Keep the text score when the reference image is unavailable.
     }
   }));
-  return [...candidates.sort((a, b) => b.score - a.score), ...matches.slice(limit)];
+  return matches.sort((a, b) => b.score - a.score);
 }
 
 async function search(text, evidence = null, task = ++revision, lang = language(),
@@ -1091,6 +1111,7 @@ async function scan(source, x, y, width, height) {
       snapshot.width * (1 - 2 * inset), snapshot.height * (1 - 2 * inset)));
     const regions = await Promise.all([
       region(0, 0, 1, 0.25, true),
+      region(0.20, 0.13, 0.48, 0.09, true),
       region(0, 0.73, 1, 0.27, true),
       region(0, 0.83, 0.62, 0.17, true),
       region(0.38, 0.83, 0.62, 0.17, true),
