@@ -895,11 +895,14 @@ function scoreCard(card, text, evidence) {
   const exact = evidence.titles.some(line => line === name);
   const contained = evidence.titles.some(line => (' ' + line + ' ').includes(' ' + name + ' '));
   const printed = evidence.numbers.get(id) ?? 0;
+  const baseName = name.replace(/ (?:ex|gx|v|vmax|vstar)$/, '');
+  const partial = baseName !== name && evidence.titles.some(line =>
+    (' ' + line + ' ').includes(' ' + baseName + ' '));
   const fuzzy = !contained && name.length >= 5 &&
     evidence.phrases.some(phrase => oneEditAway(name, phrase));
-  if (!contained && !fuzzy && !printed) return 0;
-  return (exact ? 15 : contained ? 12 : fuzzy ? 7 : 0) +
-    printed + (printed && (contained || fuzzy) ? 4 : 0) + name.length / 200;
+  if (!contained && !partial && !fuzzy && !printed) return 0;
+  return (exact ? 15 : contained || partial ? 12 : fuzzy ? 7 : 0) +
+    printed + (printed && (contained || partial || fuzzy) ? 4 : 0) + name.length / 200;
 }
 
 function artworkSignature(source, x, y, width, height) {
@@ -914,11 +917,47 @@ function artworkSignature(source, x, y, width, height) {
   for (let index = 0; index < rgba.length; index += 4) {
     colors.push(rgba[index] - rgba[index + 1], rgba[index + 2] - rgba[index + 1]);
   }
-  return colors;
+  // Compare color patterns even when the camera exposure differs from the reference.
+  const typicalColor = colors.reduce((sum, value) => sum + Math.abs(value), 0) / colors.length;
+  return colors.map(value => value / Math.max(8, typicalColor));
 }
 
-async function rankByArtwork(matches, signature, lang) {
-  const candidates = matches.slice(0, 12);
+function enhanceScanText(context, width, height) {
+  const image = context.getImageData(0, 0, width, height);
+  const pixels = image.data;
+  const histogram = new Uint32Array(256);
+  for (let i = 0; i < pixels.length; i += 4) {
+    const level = Math.round(pixels[i] * 0.299 + pixels[i + 1] * 0.587 + pixels[i + 2] * 0.114);
+    pixels[i] = level;
+    histogram[level]++;
+  }
+  const percentile = fraction => {
+    const cutoff = width * height * fraction;
+    let count = 0;
+    for (let level = 0; level < histogram.length; level++) {
+      count += histogram[level];
+      if (count >= cutoff) return level;
+    }
+    return 255;
+  };
+  const low = percentile(0.02);
+  const high = percentile(0.98);
+  const tones = new Uint8ClampedArray(256);
+  for (let level = 0; level < tones.length; level++) {
+    // Lift shadow detail before applying contrast on dark camera crops.
+    tones[level] = high < 185
+      ? 255 * Math.pow(Math.max(0, (level - low) / Math.max(50, high - low)), 0.7)
+      : (level - 128) * 1.45 + 128;
+  }
+  for (let i = 0; i < pixels.length; i += 4) {
+    pixels[i] = pixels[i + 1] = pixels[i + 2] = tones[pixels[i]];
+  }
+  context.putImageData(image, 0, 0);
+}
+
+async function rankByArtwork(matches, signatures, lang) {
+  const limit = 30;
+  const candidates = matches.slice(0, limit);
   await Promise.all(candidates.map(async match => {
     try {
       const bytes = await window.cards.referenceImage(lang, match.card.id);
@@ -926,9 +965,9 @@ async function rankByArtwork(matches, signature, lang) {
       const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
       try {
         const reference = artworkSignature(bitmap, 0, 0, bitmap.width, bitmap.height);
-        const difference = reference.reduce((sum, value, index) =>
-          sum + Math.abs(value - signature[index]), 0) / reference.length;
-        match.score += Math.max(0, 6 - difference / 10);
+        const difference = Math.min(...signatures.map(signature => reference.reduce((sum, value, index) =>
+          sum + Math.abs(value - signature[index]), 0) / reference.length));
+        match.score += Math.max(0, 9 * (1 - difference));
       } finally {
         bitmap.close();
       }
@@ -936,7 +975,7 @@ async function rankByArtwork(matches, signature, lang) {
       // Keep the text score when the reference image is unavailable.
     }
   }));
-  return [...candidates.sort((a, b) => b.score - a.score), ...matches.slice(12)];
+  return [...candidates.sort((a, b) => b.score - a.score), ...matches.slice(limit)];
 }
 
 async function search(text, evidence = null, task = ++revision, lang = language(),
@@ -1040,14 +1079,16 @@ async function scan(source, x, y, width, height) {
       canvas.height = Math.max(1, Math.round(cropHeight * scale));
       const context = canvas.getContext('2d');
       context.imageSmoothingQuality = 'high';
-      if (enhance) context.filter = 'grayscale(1) contrast(1.45)';
       context.drawImage(snapshot, snapshot.width * left, snapshot.height * top, cropWidth, cropHeight,
         0, 0, canvas.width, canvas.height);
+      if (enhance) enhanceScanText(context, canvas.width, canvas.height);
       const type = enhance ? 'image/png' : 'image/jpeg';
       const blob = await new Promise(resolve => canvas.toBlob(resolve, type, 0.94));
       return new Uint8Array(await blob.arrayBuffer());
     };
-    const artwork = artworkSignature(snapshot, 0, 0, snapshot.width, snapshot.height);
+    const artwork = [0, 0.08, 0.12, 0.16].map(inset => artworkSignature(snapshot,
+      snapshot.width * inset, snapshot.height * inset,
+      snapshot.width * (1 - 2 * inset), snapshot.height * (1 - 2 * inset)));
     const regions = await Promise.all([
       region(0, 0, 1, 0.25, true),
       region(0, 0.73, 1, 0.27, true),
