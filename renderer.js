@@ -1071,6 +1071,66 @@ async function startCamera(deviceId) {
   }
 }
 
+function textSharpness(context, frame, top) {
+  const { width, height } = context.canvas;
+  context.drawImage(frame, frame.width * 0.12, frame.height * top,
+    frame.width * 0.76, frame.height * 0.19, 0, 0, width, height);
+  const rgba = context.getImageData(0, 0, width, height).data;
+  const gray = new Float32Array(width * height);
+  for (let i = 0; i < gray.length; i++) {
+    const pixel = i * 4;
+    gray[i] = 0.299 * rgba[pixel] + 0.587 * rgba[pixel + 1] + 0.114 * rgba[pixel + 2];
+  }
+  let detail = 0;
+  for (let row = 1; row < height - 1; row++) {
+    for (let column = 1; column < width - 1; column++) {
+      const i = row * width + column;
+      const edge = 4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - width] - gray[i + width];
+      // Limit the influence of single saturated reflections and prominent borders.
+      detail += Math.min(Math.abs(edge), 60) ** 2;
+    }
+  }
+  return detail / ((width - 2) * (height - 2));
+}
+
+async function scanSnapshot(source, x, y, width, height, task) {
+  const scale = Math.min(1, 1800 / width, 2400 / height);
+  const makeFrame = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    return canvas;
+  };
+  const draw = frame => frame.getContext('2d').drawImage(source, x, y, width, height,
+    0, 0, frame.width, frame.height);
+  let best = makeFrame();
+  draw(best);
+  if (!(source instanceof HTMLVideoElement)) return best;
+
+  const camera = stream;
+  const probe = document.createElement('canvas');
+  probe.width = 224;
+  probe.height = 76;
+  const context = probe.getContext('2d', { willReadFrequently: true });
+  context.imageSmoothingQuality = 'high';
+  const score = frame => Math.sqrt((1 + textSharpness(context, frame, 0.04)) *
+    (1 + textSharpness(context, frame, 0.79)));
+  let bestScore = score(best);
+  let frame = makeFrame();
+  for (let i = 1; i < 5; i++) {
+    await new Promise(resolve => setTimeout(resolve, 90));
+    if (task !== revision || camera !== stream) break;
+    if (source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) continue;
+    draw(frame);
+    const currentScore = score(frame);
+    if (currentScore > bestScore) {
+      bestScore = currentScore;
+      [best, frame] = [frame, best];
+    }
+  }
+  return best;
+}
+
 async function scan(source, x, y, width, height) {
   if (scanning) return;
   scanning = true;
@@ -1081,15 +1141,13 @@ async function scan(source, x, y, width, height) {
   const expansion = expansions.find(entry => entry.id === $('expansion').value);
   $('details').replaceChildren();
   $('results').replaceChildren();
-  $('status').textContent = t("Texterkennung läuft. Beim ersten Scan werden Sprachdaten geladen …", "Reading the card. The first scan downloads language data …");
   try {
-    // Freeze the camera frame so every crop and the artwork come from the same exposure.
-    const snapshot = document.createElement('canvas');
-    const snapshotScale = Math.min(1, 1800 / width, 2400 / height);
-    snapshot.width = Math.max(1, Math.round(width * snapshotScale));
-    snapshot.height = Math.max(1, Math.round(height * snapshotScale));
-    snapshot.getContext('2d').drawImage(source, x, y, width, height,
-      0, 0, snapshot.width, snapshot.height);
+    if (source instanceof HTMLVideoElement) {
+      $('status').textContent = t('Schärfstes Kamerabild wird ausgewählt …', 'Selecting the sharpest camera frame …');
+    }
+    const snapshot = await scanSnapshot(source, x, y, width, height, task);
+    if (task !== revision) return;
+    $('status').textContent = t("Texterkennung läuft. Beim ersten Scan werden Sprachdaten geladen …", "Reading the card. The first scan downloads language data …");
     const region = async (left, top, widthFraction, heightFraction, enhance) => {
       const canvas = document.createElement('canvas');
       const cropWidth = snapshot.width * widthFraction;
