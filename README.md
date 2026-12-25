@@ -1,4 +1,4 @@
-# Kartenarchiv
+# My Dex
 
 An Electron desktop app for scanning and organizing German and English Pokémon trading cards on Windows.
 
@@ -6,7 +6,7 @@ An Electron desktop app for scanning and organizing German and English Pokémon 
 
 Download and run the Windows x64 installer from [GitHub Releases](https://github.com/bittox/Cardscanner_win/releases/latest). If you are using the portable 0.1.0 release, run the installer once to switch to automatic updates.
 
-The installed app checks GitHub Releases when it starts, downloads available updates in the background, and installs them when you close the app.
+The installed app checks GitHub Releases when it starts, downloads available updates in the background, and installs them when you close the app. Existing Kartenarchiv installations update to My Dex using the same profile, keeping their binders and preferences.
 
 ### Run from source
 

@@ -1,5 +1,10 @@
 const { app, BrowserWindow, dialog, ipcMain, session, shell } = require('electron');
 
+// Keep the Chromium storage path used by previous releases.
+const userData = app.getPath('userData');
+app.setName('My Dex');
+app.setPath('userData', userData);
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
   return;
@@ -133,13 +138,21 @@ app.whenReady().then(() => {
   const window = new BrowserWindow({
     width: 1300, height: 900, minWidth: 760, minHeight: 650,
     backgroundColor: '#f5f4ed', autoHideMenuBar: true,
+    ...(process.platform === 'win32' && {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { color: '#4f593c', symbolColor: '#ffffff', height: 44 }
+    }),
     webPreferences: { preload: join(__dirname, 'preload.cjs'), sandbox: true }
+  });
+  handle('title-bar-color', color => {
+    if (process.platform !== 'win32' || typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color)) return;
+    window.setTitleBarOverlay({ color });
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
     const marketplaceProduct = /^https:\/\/(?:www\.cardmarket\.com\/(?:en|de)\/Pokemon\/Products\?idProduct=|www\.tcgplayer\.com\/product\/)[1-9]\d{0,14}$/;
     if (marketplaceProduct.test(url) || url === 'https://pokemondb.net/sprites') {
       shell.openExternal(url).catch(error => {
-        dialog.showErrorBox('Kartenarchiv', error.message);
+        dialog.showErrorBox(app.getName(), error.message);
       });
     }
     return { action: 'deny' };
@@ -149,6 +162,9 @@ app.whenReady().then(() => {
 
   if (app.isPackaged && process.platform === 'win32') {
     const { autoUpdater } = require('electron-updater');
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.disableWebInstaller = true;
     autoUpdater.on('error', error => console.error('Automatic update:', error.message));
     autoUpdater.checkForUpdatesAndNotify().catch(() => {
       // The updater emits the error above. Offline starts still open normally.

@@ -4,19 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: https://assets.tcgdex.net https://img.pokemondb.net/sprites/scarlet-violet/icon/; object-src 'none'; base-uri 'none'">
-  <title>Kartenarchiv</title>
+  <title>My Dex</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="renderer.js"></script>
 </head>
 <body>
-  <aside class="sidebar">
+  <header class="title-bar">
     <div class="brand">
       <span class="mark" aria-hidden="true">✦</span>
       <div>
-        <span>Kartenarchiv</span>
+        <span>My Dex</span>
         <small id="app-version" class="brand-version" hidden></small>
       </div>
     </div>
+  </header>
+  <aside class="sidebar">
     <nav aria-label="Ansichten">
       <button id="scan-tab" aria-current="page">⌑　 Scanner</button>
       <button id="binder-tab">▤　 Binder</button>
@@ -29,7 +31,7 @@
   <main>
     <header class="theme-art app-header">
       <div class="header-content">
-        <span>DEIN KARTENARCHIV</span>
+        <span>DEINE SAMMLUNG</span>
         <div class="header-actions"><span id="summary"></span><select id="ui-language" aria-label="Oberflächensprache"><option value="en">English</option><option value="de">Deutsch</option></select><button id="theme" type="button" aria-pressed="false">Dunkelmodus</button></div>
       </div>
       <span id="active-theme-symbol" class="theme-symbol" aria-hidden="true"></span>

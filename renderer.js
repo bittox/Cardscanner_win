@@ -6,7 +6,7 @@ function initializeLanguage() {
   selector.value = uiLanguage;
   document.documentElement.lang = uiLanguage;
   const labels = {
-    "DEIN KARTENARCHIV": "YOUR CARD ARCHIVE",
+    "DEINE SAMMLUNG": "YOUR COLLECTION",
     "Ansichten": "Views",
     "Sammlungen": "Binders",
     "Pokémon Sammelkarten": "Pokémon trading cards",
@@ -1378,7 +1378,7 @@ function binderXml(collection) {
 }
 
 function parseBinder(xml) {
-  const invalid = () => Error(t("Ungültige Binder-Datei. Erwartet wird ein Kartenarchiv-XML-Export.", "Invalid binder file. Choose an XML export from Kartenarchiv."));
+  const invalid = () => Error(t("Ungültige Binder-Datei. Erwartet wird ein My-Dex-XML-Export.", "Invalid binder file. Choose a My Dex XML export."));
   if (/<!DOCTYPE/i.test(xml)) throw invalid();
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   const root = doc.documentElement;
@@ -1544,6 +1544,16 @@ const themeOptions = pokemonTypes.map((labels, type) => {
   return { type, labels: labels ?? ['Standard', 'Default'], title, variants };
 });
 
+function updateTitleBarColor() {
+  // Resolve the CSS theme color to an opaque sRGB hex value for Windows.
+  const context = document.createElement('canvas').getContext('2d');
+  context.fillStyle = getComputedStyle(document.querySelector('.title-bar')).backgroundColor;
+  context.fillRect(0, 0, 1, 1);
+  const rgb = context.getImageData(0, 0, 1, 1).data.subarray(0, 3);
+  const color = '#' + Array.from(rgb, channel => channel.toString(16).padStart(2, '0')).join('');
+  window.cards.setTitleBarColor(color).catch(error => console.error('Title bar:', error.message));
+}
+
 function updateTheme() {
   const preferred = localStorage.getItem(themeKey);
   const mode = preferred === 'light' || preferred === 'dark'
@@ -1551,6 +1561,7 @@ function updateTheme() {
   const root = document.documentElement;
   root.dataset.theme = mode;
   root.dataset.type = themeType;
+  updateTitleBarColor();
   renderThemeSymbol(activeThemeSymbol, themeType);
   $('theme').setAttribute('aria-pressed', String(mode === 'dark'));
   for (const option of themeOptions) {

@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('cards', {
   appVersion: () => ipcRenderer.invoke('app-version'),
+  setTitleBarColor: color => ipcRenderer.invoke('title-bar-color', color),
   exportBinder: (name, xml) => ipcRenderer.invoke('export-binder', name, xml),
   importBinder: () => ipcRenderer.invoke('import-binder'),
   expansions: () => ipcRenderer.invoke('expansions'),

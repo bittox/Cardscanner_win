@@ -32,12 +32,26 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; min-height: 100vh; display: grid; grid-template-columns: 220px minmax(0, 1fr); }
-.sidebar { background: var(--theme-rail); color: #fff; padding: 23px 14px; display: flex; flex-direction: column; margin: 10px 0 10px 10px; border-radius: 18px; }
-.brand { display: flex; gap: 10px; align-items: center; padding: 0 7px; font-size: 19px; font-weight: 750; }
-.brand-version { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: #e4e9dc; }
-.mark { background: var(--accent); color: var(--accent-text); padding: 6px 9px; border-radius: 10px; }
-nav { margin-top: 40px; display: grid; gap: 7px; }
+body { margin: 0; min-height: 100vh; display: grid; grid-template: auto 1fr / 220px minmax(0, 1fr); }
+.title-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding-left: 18px;
+  background: var(--theme-rail);
+  color: #fff;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.sidebar { background: var(--theme-rail); color: #fff; padding: 14px; display: flex; flex-direction: column; }
+.brand { display: flex; gap: 8px; align-items: center; font-size: 16px; font-weight: 750; line-height: 1.1; }
+.brand-version { display: block; margin-top: 3px; font-size: 11px; font-weight: 400; color: #e4e9dc; }
+.mark { display: grid; place-items: center; width: 29px; height: 29px; background: var(--accent); color: var(--accent-text); border-radius: 8px; }
+nav { display: grid; gap: 7px; }
 nav button { text-align: left; color: #e4e9dc; background: transparent; border-color: transparent; }
 nav button[aria-current="page"] { color: var(--accent); background: var(--sidebar-active); }
 nav :focus-visible { outline-color: var(--accent); }
@@ -202,7 +216,6 @@ dialog::backdrop { background: #10160e99; }
 .card-image img { width: 100%; max-height: 210px; aspect-ratio: 63 / 88; object-fit: contain; display: block; }
 @media (max-width: 1050px) {
   body { grid-template-columns: 174px minmax(0, 1fr); }
-  .brand { gap: 7px; padding: 0; font-size: 16px; }
   .workspace { grid-template-columns: 1fr; }
 }
 
