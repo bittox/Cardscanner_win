@@ -47,6 +47,8 @@ body { margin: 0; min-height: 100vh; display: grid; grid-template: auto 1fr / 22
   -webkit-app-region: drag;
   user-select: none;
 }
+.platform-mac .title-bar { padding-left: 88px; }
+.platform-mac { font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
 .sidebar { background: var(--theme-rail); color: #fff; padding: 14px; display: flex; flex-direction: column; }
 .brand { display: flex; gap: 8px; align-items: center; font-size: 16px; font-weight: 750; line-height: 1.1; }
 .brand-version { display: block; margin-top: 3px; font-size: 11px; font-weight: 400; color: #e4e9dc; }

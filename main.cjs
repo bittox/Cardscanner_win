@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, session, shell, systemPreferences, Menu } = require('electron');
 
 // Keep the Chromium storage path used by previous releases.
 const userData = app.getPath('userData');
@@ -93,6 +93,8 @@ handle('import-binder', async () => {
   }
 });
 handle('app-version', () => app.getVersion());
+handle('camera-access', () => process.platform === 'darwin'
+  ? systemPreferences.askForMediaAccess('camera') : true);
 handle('expansions', () => expansions);
 handle('pokedex', () => pokedex);
 handle('card', (language, id) => request(language, '/' + encodeURIComponent(id)));
@@ -142,6 +144,10 @@ app.whenReady().then(() => {
       titleBarStyle: 'hidden',
       titleBarOverlay: { color: '#4f593c', symbolColor: '#ffffff', height: 44 }
     }),
+    ...(process.platform === 'darwin' && {
+      titleBarStyle: 'hidden',
+      trafficLightPosition: { x: 14, y: 15 }
+    }),
     webPreferences: { preload: join(__dirname, 'preload.cjs'), sandbox: true }
   });
   handle('title-bar-color', color => {
@@ -160,7 +166,21 @@ app.whenReady().then(() => {
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.loadFile('index.html');
 
-  if (app.isPackaged && process.platform === 'win32') {
+  if (process.platform === 'darwin') {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      { role: 'appMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
+      { role: 'help', submenu: [{
+        label: 'Updates / Releases',
+        click: () => shell.openExternal('https://github.com/bittox/Cardscanner_win/releases/latest')
+          .catch(error => dialog.showErrorBox(app.getName(), error.message))
+      }] }
+    ]));
+  }
+  // Squirrel.Mac requires a distribution-signed app. Ad-hoc builds can
+  // download updates manually through the native Help menu.
+  const canAutoUpdate = process.platform === 'win32' ||
+    (process.platform === 'darwin' && require('./package.json').macAutoUpdate === true);
+  if (app.isPackaged && canAutoUpdate) {
     const { autoUpdater } = require('electron-updater');
     autoUpdater.autoDownload = true;
     autoUpdater.autoInstallOnAppQuit = true;

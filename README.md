@@ -1,25 +1,43 @@
 # My Dex
 
-An Electron desktop app for scanning and organizing German and English Pokémon trading cards on Windows.
+An Electron desktop app for scanning and organizing German and English Pokémon trading cards on Windows and macOS.
 
 ## Getting started
 
-Download and run the Windows x64 installer from [GitHub Releases](https://github.com/bittox/Cardscanner_win/releases/latest). If you are using the portable 0.1.0 release, run the installer once to switch to automatic updates.
+Download the installer for your platform from [GitHub Releases](https://github.com/bittox/Cardscanner_win/releases/latest):
 
-The installed app checks GitHub Releases when it starts, downloads available updates in the background, and installs them when you close the app. Existing Kartenarchiv installations update to My Dex using the same profile, keeping their binders and preferences.
+- **Windows x64:** `My-Dex-<version>-Windows-x64.exe`. If you are using the portable 0.1.0 release, run the installer once to switch to automatic updates.
+- **macOS (Apple Silicon and Intel):** `My-Dex-<version>-macOS-universal.dmg`. Open the DMG and drag My Dex into Applications. The first time you start the camera, grant camera access. If denied, allow access in System Settings → Privacy & Security → Camera and restart the app. Ad-hoc-signed releases are not notarized and macOS may block them; use a trusted Developer ID-signed/notarized build for normal distribution. Only distribution-signed releases support automatic updates on macOS; otherwise use Help → Updates / Releases to download the next version manually.
+
+Windows and distribution-signed macOS installations check GitHub Releases at startup and install downloaded updates when you quit. Existing Kartenarchiv installations update to My Dex using the same profile, keeping their binders and preferences. Binder XML files can be moved between platforms; local collections do not automatically sync between computers.
 
 ### Run from source
 
-Install Node.js 22 or later with npm and run these commands from the project directory.
+Install Node.js 22 (22.12 or newer) with npm, then run these commands from the project directory on either platform:
 
-```powershell
-npm install
+```sh
+npm ci
 npm start
 ```
 
-### Build the Windows executable
+### Build and release
 
-On Windows, run `npm ci` followed by `npm run dist:win`. The installer, its blockmap, and `latest.yml` are written to `dist`. Attach all three to the GitHub release for the version in `package.json`.
+- Windows: `npm ci && npm run dist:win` (on Windows).
+- macOS: `npm ci && npm run dist:mac` (on macOS with Apple developer command-line tools). This creates one Universal DMG + ZIP and update metadata for both Mac architectures. The default local build is ad-hoc signed.
+- `npm test` checks the shared version, build configuration, signing behavior and source syntax.
+
+The repository is the single source of truth for both platforms. Keep its existing name and app ID to preserve the established Windows updater and user profile. The GitHub Actions workflow **My Dex – Windows and macOS** builds both platforms on pull requests and manual workflow runs without publishing. For a public release:
+
+1. Update `package.json` and `package-lock.json` together (`npm version <version> --no-git-tag-version` if the version needs changing).
+2. Merge the changes into the release branch (`scan-genauigkeit`). Verify both artifact builds and test the app on Windows and macOS before shipping.
+3. Create and push a new tag matching the version, e.g. `v0.1.5`, from that merged commit. Do **not** create a separate Windows release or reuse an existing tag.
+4. GitHub Actions builds both installers in parallel from that exact commit, checks the package names and version, and publishes **one** GitHub Release only when both builds succeed. The Windows `latest.yml` and macOS `latest-mac.yml` are distinct. If a build fails, no new release is published. Test builds are available as workflow artifacts.
+
+### Enable signed macOS releases and automatic updates
+
+An Apple Developer ID Application certificate and notarization credentials are required. Store the certificate (.p12 encoded as base64) and its password as GitHub Actions secrets `MAC_CSC_LINK` and `MAC_CSC_KEY_PASSWORD`, plus `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, and `APPLE_TEAM_ID`. Add a repository Actions variable `MAC_SIGNED_RELEASES` with the value `true`. The release build fails if any credential is missing. Once enabled, keep signing enabled for all subsequent releases and retain the same signing identity. Pull-request builds remain ad-hoc-signed and never use these secrets.
+
+For local signing, export the corresponding electron-builder environment variables (`CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`, `MAC_SIGNED_RELEASES=true`) before running `npm run dist:mac`. Do not commit credentials.
 
 ## Usage
 

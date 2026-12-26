@@ -1,4 +1,5 @@
 const $ = id => document.getElementById(id);
+if (window.cards.platform === 'darwin') document.documentElement.classList.add('platform-mac');
 let uiLanguage = localStorage.getItem('kartenarchiv.ui-language') === 'de' ? 'de' : 'en';
 const t = (de, en) => uiLanguage === 'de' ? de : en;
 function initializeLanguage() {
@@ -1102,6 +1103,11 @@ async function startCamera(deviceId) {
   stopCamera();
   const task = ++cameraRevision;
   try {
+    if (window.cards.platform === 'darwin' && !await window.cards.requestCameraAccess()) {
+      throw Error(t('Erlaube My Dex den Kamerazugriff in Systemeinstellungen > Datenschutz & Sicherheit > Kamera.',
+        'Allow My Dex to use the camera in System Settings > Privacy & Security > Camera.'));
+    }
+    if (task !== cameraRevision || $('scanner').hidden) return;
     const source = await navigator.mediaDevices.getUserMedia({
       audio: false, video: { width: { ideal: 1920 }, height: { ideal: 1080 },
         ...(deviceId ? { deviceId: { exact: deviceId } } : {}) }
