@@ -12,9 +12,31 @@ permissions:
 
 concurrency:
   group: my-dex-${{ github.ref }}
-  cancel-in-progress: false
+  # New PR commits replace obsolete queued tests; never cancel a release.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  audit:
+    name: Audit dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Report all dependency advisories
+        run: npm audit --json > audit.json || true
+      - name: Print audit report
+        run: cat audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit
+          path: audit.json
+      - name: Reject high-severity production dependency findings
+        run: npm audit --omit=dev --audit-level=high
+
   build:
     name: Build (${{ matrix.platform }})
     strategy:
@@ -24,7 +46,7 @@ jobs:
           - platform: win
             runner: windows-2025
           - platform: mac
-            runner: macos-15
+            runner: macos-26
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
@@ -66,16 +88,19 @@ jobs:
           lipo "$app/Contents/MacOS/My Dex" -verify_arch arm64 x86_64
           /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$app/Contents/Info.plist"
           codesign --verify --deep --strict "$app"
+      - name: Smoke test packaged application
+        run: node scripts/smoke-test.cjs
       - run: node scripts/stage-release.cjs ${{ matrix.platform }}
       - uses: actions/upload-artifact@v4
         with:
           name: my-dex-${{ matrix.platform }}
           path: release-assets/
           if-no-files-found: error
+          compression-level: 0
 
   publish:
     name: Publish both platforms together
-    needs: build
+    needs: [build, audit]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:

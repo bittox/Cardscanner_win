@@ -1,7 +1,8 @@
 const { app, BrowserWindow, dialog, ipcMain, session, shell, systemPreferences, Menu } = require('electron');
 
 // Keep the Chromium storage path used by previous releases.
-const userData = app.getPath('userData');
+const smokeTest = process.argv.includes('--smoke-test');
+const userData = (smokeTest && app.commandLine.getSwitchValue('user-data-dir')) || app.getPath('userData');
 app.setName('My Dex');
 app.setPath('userData', userData);
 
@@ -180,7 +181,7 @@ app.whenReady().then(() => {
   // download updates manually through the native Help menu.
   const canAutoUpdate = process.platform === 'win32' ||
     (process.platform === 'darwin' && require('./package.json').macAutoUpdate === true);
-  if (app.isPackaged && canAutoUpdate) {
+  if (app.isPackaged && canAutoUpdate && !smokeTest) {
     const { autoUpdater } = require('electron-updater');
     autoUpdater.autoDownload = true;
     autoUpdater.autoInstallOnAppQuit = true;

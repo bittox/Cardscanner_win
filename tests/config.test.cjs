@@ -39,7 +39,7 @@ test('shared application files exist and JavaScript parses', () => {
     assert.ok(fs.statSync(path.join(root, file)).size);
   }
   assert.equal(fs.readdirSync(path.join(root, 'type-icons')).filter(name => name.endsWith('.png')).length, 18);
-  for (const file of ['main.cjs', 'preload.cjs', 'renderer.js', 'build/mac.cjs', 'scripts/stage-release.cjs']) {
+  for (const file of ['main.cjs', 'preload.cjs', 'renderer.js', 'build/mac.cjs', 'scripts/stage-release.cjs', 'scripts/smoke-test.cjs']) {
     execFileSync(process.execPath, ['--check', file], { cwd: root });
   }
 });

@@ -26,12 +26,12 @@ npm start
 - macOS: `npm ci && npm run dist:mac` (on macOS with Apple developer command-line tools). This creates one Universal DMG + ZIP and update metadata for both Mac architectures. The default local build is ad-hoc signed.
 - `npm test` checks the shared version, build configuration, signing behavior and source syntax.
 
-The repository is the single source of truth for both platforms. Keep its existing name and app ID to preserve the established Windows updater and user profile. The GitHub Actions workflow **My Dex – Windows and macOS** builds both platforms on pull requests and manual workflow runs without publishing. For a public release:
+The repository is the single source of truth for both platforms. Keep its existing name and app ID to preserve the established Windows updater and user profile. The GitHub Actions workflow **My Dex – Windows and macOS** audits dependencies, builds both platforms on pull requests and manual workflow runs, and starts the packaged apps to test navigation, binder creation, Pokédex, themes and OCR without publishing. For a public release:
 
 1. Update `package.json` and `package-lock.json` together (`npm version <version> --no-git-tag-version` if the version needs changing).
 2. Merge the changes into the release branch (`scan-genauigkeit`). Verify both artifact builds and test the app on Windows and macOS before shipping.
 3. Create and push a new tag matching the version, e.g. `v0.1.5`, from that merged commit. Do **not** create a separate Windows release or reuse an existing tag.
-4. GitHub Actions builds both installers in parallel from that exact commit, checks the package names and version, and publishes **one** GitHub Release only when both builds succeed. The Windows `latest.yml` and macOS `latest-mac.yml` are distinct. If a build fails, no new release is published. Test builds are available as workflow artifacts.
+4. GitHub Actions builds both installers in parallel from that exact commit, checks the package names and version, and publishes **one** GitHub Release only when both builds and the production dependency audit succeed. The Windows `latest.yml` and macOS `latest-mac.yml` are distinct. If a build fails, no new release is published. Test builds are available as workflow artifacts.
 
 ### Enable signed macOS releases and automatic updates
 
