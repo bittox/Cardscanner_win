@@ -42,6 +42,8 @@ jobs:
         if: matrix.platform == 'mac'
         # Never pass signing secrets to pull-request code.
         env:
+          # PRs only receive ad-hoc signing (-), never a certificate or secrets.
+          CSC_FOR_PULL_REQUEST: 'true'
           MAC_SIGNED_RELEASES: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && 'true' || 'false' }}
           CSC_LINK: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && secrets.MAC_CSC_LINK || '' }}
           CSC_KEY_PASSWORD: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
@@ -56,7 +58,7 @@ jobs:
           set -euo pipefail
           app="$(find dist -maxdepth 2 -name 'My Dex.app' -type d -print -quit)"
           test -n "$app"
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/My Dex"
+          lipo "$app/Contents/MacOS/My Dex" -verify_arch arm64 x86_64
           /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$app/Contents/Info.plist"
           codesign --verify --deep --strict "$app"
       - run: node scripts/stage-release.cjs ${{ matrix.platform }}
