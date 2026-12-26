@@ -1,0 +1,117 @@
+name: My Dex – Windows and macOS
+
+on:
+  pull_request:
+    branches: [scan-genauigkeit, main]
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: my-dex-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: win
+            runner: windows-2025
+          - platform: mac
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build Windows x64
+        if: matrix.platform == 'win'
+        run: npm run dist:win
+      - name: Build macOS Universal
+        if: matrix.platform == 'mac'
+        # Never pass signing secrets to pull-request code.
+        env:
+          # PRs only receive ad-hoc signing (-), never a certificate or secrets.
+          CSC_FOR_PULL_REQUEST: 'true'
+          MAC_SIGNED_RELEASES: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && 'true' || 'false' }}
+          CSC_LINK: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && secrets.MAC_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && secrets.APPLE_TEAM_ID || '' }}
+        run: |
+          # electron-builder treats even an empty CSC_LINK as a certificate path.
+          if [[ "$MAC_SIGNED_RELEASES" != 'true' ]]; then
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+          fi
+          npm run dist:mac
+      - name: Verify macOS bundle
+        if: matrix.platform == 'mac'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$(find dist -maxdepth 2 -name 'My Dex.app' -type d -print -quit)"
+          test -n "$app"
+          lipo "$app/Contents/MacOS/My Dex" -verify_arch arm64 x86_64
+          /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$app/Contents/Info.plist"
+          codesign --verify --deep --strict "$app"
+      - run: node scripts/stage-release.cjs ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: my-dex-${{ matrix.platform }}
+          path: release-assets/
+          if-no-files-found: error
+
+  publish:
+    name: Publish both platforms together
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: my-dex-*
+          path: assets
+          merge-multiple: true
+      - name: Publish complete GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SIGNED_MAC: ${{ vars.MAC_SIGNED_RELEASES }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          for file in "My-Dex-$version-Windows-x64.exe" "My-Dex-$version-Windows-x64.exe.blockmap" latest.yml \
+                      "My-Dex-$version-macOS-universal.dmg" "My-Dex-$version-macOS-universal.zip" latest-mac.yml; do
+            test -s "assets/$file"
+          done
+          notes="Windows x64 and macOS Universal (Apple Silicon and Intel). Both builds use the same source version."
+          if [[ "$SIGNED_MAC" != 'true' ]]; then
+            notes+=$'\n\nmacOS is ad-hoc signed, not notarized. Automatic updates on macOS are unavailable; download updates from this release page.'
+          fi
+          # A failed upload must never expose an incomplete public release.
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [[ "$draft" != 'true' ]]; then
+              echo "Release $tag is already public; refusing to replace assets."
+              exit 1
+            fi
+          else
+            gh release create "$tag" --verify-tag --draft --title "My Dex $version" --notes "$notes" --generate-notes
+          fi
+          gh release upload "$tag" assets/* --clobber
+          gh release edit "$tag" --draft=false

@@ -1,5 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('cards', {
+  platform: process.platform,
+  requestCameraAccess: () => ipcRenderer.invoke('camera-access'),
   appVersion: () => ipcRenderer.invoke('app-version'),
   setTitleBarColor: color => ipcRenderer.invoke('title-bar-color', color),
   exportBinder: (name, xml) => ipcRenderer.invoke('export-binder', name, xml),
