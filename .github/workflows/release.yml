@@ -50,7 +50,12 @@ jobs:
           APPLE_ID: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && secrets.APPLE_ID || '' }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && secrets.APPLE_TEAM_ID || '' }}
-        run: npm run dist:mac
+        run: |
+          # electron-builder treats even an empty CSC_LINK as a certificate path.
+          if [[ "$MAC_SIGNED_RELEASES" != 'true' ]]; then
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+          fi
+          npm run dist:mac
       - name: Verify macOS bundle
         if: matrix.platform == 'mac'
         shell: bash
