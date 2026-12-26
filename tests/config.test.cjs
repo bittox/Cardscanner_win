@@ -23,6 +23,8 @@ test('ad-hoc builds do not advertise automatic macOS updates', () => {
   const config = JSON.parse(execFileSync(process.execPath, ['-p', 'JSON.stringify(require("./build/mac.cjs"))'], { cwd: root, env }));
   assert.equal(config.mac.identity, '-');
   assert.equal(config.mac.notarize, false);
+  assert.deepEqual(config.mac.target, ['dmg']);
+  assert.match(fs.readFileSync(path.join(root, config.mac.entitlements), 'utf8'), /com.apple.security.cs.disable-library-validation/);
   assert.equal(config.extraMetadata.macAutoUpdate, false);
   assert.deepEqual(config.files, pkg.build.files);
 });
@@ -49,6 +51,29 @@ test('signed build configuration requires notarization and enables updates', () 
   const config = JSON.parse(execFileSync(process.execPath, ['-p', 'JSON.stringify(require("./build/mac.cjs"))'], { cwd: root, env }));
   assert.equal(config.forceCodeSigning, true);
   assert.equal(config.mac.notarize, true);
+  assert.deepEqual(config.mac.target, ['dmg', 'zip']);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, config.mac.entitlements), 'utf8'), /com.apple.security.cs.disable-library-validation/);
   assert.equal(config.extraMetadata.macAutoUpdate, true);
   assert.equal(config.mac.identity, undefined);
+});
+
+test('release staging accepts a DMG alone for ad-hoc builds and requires the signed ZIP and manifest otherwise', () => {
+  const temp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'my-dex-release-'));
+  const base = `My-Dex-${pkg.version}-macOS-universal`;
+  const run = (signed) => spawnSync(process.execPath, [path.join(root, 'scripts/stage-release.cjs'), 'mac'], {
+    cwd: temp, env: { ...process.env, GITHUB_REF_TYPE: 'branch', MAC_SIGNED_RELEASES: String(signed) }, encoding: 'utf8'
+  });
+  try {
+    fs.mkdirSync(path.join(temp, 'dist'));
+    fs.writeFileSync(path.join(temp, 'dist', base + '.dmg'), 'test');
+    const unsigned = run(false);
+    assert.equal(unsigned.status, 0, unsigned.stderr);
+    assert.deepEqual(fs.readdirSync(path.join(temp, 'release-assets')), [base + '.dmg']);
+    assert.notEqual(run(true).status, 0);
+    fs.writeFileSync(path.join(temp, 'dist', base + '.zip'), 'test');
+    fs.writeFileSync(path.join(temp, 'dist', 'latest-mac.yml'), `version: ${pkg.version}\npath: ${base}.zip\n`);
+    const signed = run(true);
+    assert.equal(signed.status, 0, signed.stderr);
+    assert.deepEqual(fs.readdirSync(path.join(temp, 'release-assets')).sort(), [base + '.dmg', base + '.zip', 'latest-mac.yml'].sort());
+  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 });

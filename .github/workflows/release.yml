@@ -34,10 +34,13 @@ jobs:
         with:
           name: dependency-audit
           path: audit.json
-      - name: Reject high-severity production dependency findings
-        run: npm audit --omit=dev --audit-level=high
+      - name: Reject high-severity dependency findings
+        run: npm audit --audit-level=high
+      - name: Reject moderate or worse production dependency findings
+        run: npm audit --omit=dev --audit-level=moderate
 
   build:
+    needs: audit
     name: Build (${{ matrix.platform }})
     strategy:
       fail-fast: false
@@ -49,6 +52,8 @@ jobs:
             runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    env:
+      MAC_SIGNED_RELEASES: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -66,7 +71,6 @@ jobs:
         env:
           # PRs only receive ad-hoc signing (-), never a certificate or secrets.
           CSC_FOR_PULL_REQUEST: 'true'
-          MAC_SIGNED_RELEASES: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && 'true' || 'false' }}
           CSC_LINK: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && secrets.MAC_CSC_LINK || '' }}
           CSC_KEY_PASSWORD: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
           APPLE_ID: ${{ github.ref_type == 'tag' && vars.MAC_SIGNED_RELEASES == 'true' && secrets.APPLE_ID || '' }}
@@ -122,9 +126,13 @@ jobs:
           tag="$GITHUB_REF_NAME"
           version="${tag#v}"
           for file in "My-Dex-$version-Windows-x64.exe" "My-Dex-$version-Windows-x64.exe.blockmap" latest.yml \
-                      "My-Dex-$version-macOS-universal.dmg" "My-Dex-$version-macOS-universal.zip" latest-mac.yml; do
+                      "My-Dex-$version-macOS-universal.dmg"; do
             test -s "assets/$file"
           done
+          if [[ "$SIGNED_MAC" == 'true' ]]; then
+            test -s "assets/My-Dex-$version-macOS-universal.zip"
+            test -s "assets/latest-mac.yml"
+          fi
           notes="Windows x64 and macOS Universal (Apple Silicon and Intel). Both builds use the same source version."
           if [[ "$SIGNED_MAC" != 'true' ]]; then
             notes+=$'\n\nmacOS is ad-hoc signed, not notarized. Automatic updates on macOS are unavailable; download updates from this release page.'

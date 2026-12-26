@@ -7,7 +7,7 @@
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --x64 --publish never",
     "test": "node --test tests/*.test.cjs",
-    "dist:mac": "electron-builder --config build/mac.cjs --mac dmg zip --universal --publish never"
+    "dist:mac": "electron-builder --config build/mac.cjs --mac --universal --publish never"
   },
   "dependencies": {
     "electron-updater": "6.8.11",
@@ -47,6 +47,22 @@
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "hardenedRuntime": true
+    }
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "7.8.6"
+    },
+    "app-builder-lib": {
+      "semver": "7.8.6",
+      "minimatch": "11.0.10",
+      "tar": "8.0.2"
+    },
+    "@electron/universal": {
+      "minimatch": "11.0.10"
+    },
+    "node-gyp": {
+      "tar": "8.0.2"
     }
   }
 }

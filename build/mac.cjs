@@ -12,7 +12,14 @@ module.exports = {
   forceCodeSigning: signed,
   mac: {
     ...build.mac,
-    ...(signed ? { notarize: true } : { identity: '-', notarize: false })
+    // Manual-update releases need only the DMG. Squirrel.Mac needs ZIP + DMG
+    // when a Developer ID signing identity is configured.
+    target: signed ? ['dmg', 'zip'] : ['dmg'],
+    ...(signed ? { notarize: true } : {
+      identity: '-', notarize: false,
+      entitlements: 'build/entitlements.adhoc.mac.plist',
+      entitlementsInherit: 'build/entitlements.adhoc.mac.plist'
+    })
   },
   extraMetadata: { macAutoUpdate: signed }
 };
