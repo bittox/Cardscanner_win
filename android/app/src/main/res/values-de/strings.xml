@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">My Dex</string>
+    <string name="connect_title">Mit dem PC verbinden</string>
+    <string name="connect_help">Öffne am PC My Dex, wähle „Handy“ und erlaube die Verbindung im lokalen Netzwerk. Handy und PC müssen im selben Netzwerk sein.</string>
+    <string name="scan_qr">QR-Code scannen</string>
+    <string name="manual">Oder Daten eintippen</string>
+    <string name="address">Adresse</string>
+    <string name="port">Port</string>
+    <string name="code">Kopplungscode</string>
+    <string name="connect">Verbinden</string>
+    <string name="disconnect">Trennen</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="card_language">Karten: %1$s</string>
+    <string name="scan">Scannen</string>
+    <string name="search">Suche</string>
+    <string name="binders">Binder</string>
+    <string name="light_on">Licht an</string>
+    <string name="light_off">Licht aus</string>
+    <string name="recognizing">Der PC erkennt die Karte …</string>
+    <string name="camera_needed">My Dex braucht die Kamera, um Karten zu fotografieren und den QR-Code zu lesen.</string>
+    <string name="allow_camera">Kamera erlauben</string>
+    <string name="next_card">Nächste Karte</string>
+    <string name="no_matches">Keine passende Karte erkannt. Prüfe die Kartensprache und fotografiere erneut.</string>
+    <string name="matches">%1$d Treffer. Wähle den passenden Druck.</string>
+    <string name="first_matches">Erste %1$d von %2$d Treffern.</string>
+    <string name="search_hint">Kartenname oder Nummer</string>
+    <string name="card_count">Karten: %1$d</string>
+    <string name="all_binders">← Alle Binder</string>
+    <string name="empty_binder">Dieser Binder ist leer.</string>
+    <string name="back">← Zurück</string>
+    <string name="retry">Erneut laden</string>
+    <string name="no_price">Kein Marktpreis verfügbar</string>
+    <string name="in_binder">In %1$s ×%2$d</string>
+    <string name="no_binder">Lege zuerst am PC einen Binder an.</string>
+    <string name="add_to_binder">Zum Binder</string>
+    <string name="added">Zum Binder hinzugefügt.</string>
+    <string name="error_code">Der Kopplungscode ist ungültig. Trenne die Verbindung und scanne den QR-Code erneut.</string>
+    <string name="error_blocked">Zu viele Fehlversuche. Warte eine Minute.</string>
+    <string name="error_busy">Der PC erkennt gerade noch eine andere Karte.</string>
+    <string name="error_unreachable">Der PC ist nicht erreichbar. Läuft My Dex mit erlaubter Handy-Verbindung, und sind beide im selben Netzwerk? Ab Android 17 braucht die App außerdem die Berechtigung „Geräte in der Nähe“.</string>
+    <string name="error_answer">Der PC hat unerwartet geantwortet. Sind beide Apps aktuell?</string>
+    <string name="error_photo">Das Foto konnte nicht aufgenommen werden.</string>
+</resources>

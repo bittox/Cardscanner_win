@@ -1,0 +1,258 @@
+package mydex
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.util.Size
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.view.CameraController
+import androidx.camera.view.LifecycleCameraController
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.ReaderException
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
+import java.io.ByteArrayOutputStream
+
+/** Shows the content only once the camera may be used, otherwise asks for it. */
+@Composable
+private fun WithCamera(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    var granted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
+    if (granted) content() else Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(stringResource(R.string.camera_needed), textAlign = TextAlign.Center)
+        Button({ ask.launch(Manifest.permission.CAMERA) }, Modifier.padding(top = 16.dp)) {
+            Text(stringResource(R.string.allow_camera))
+        }
+    }
+}
+
+// Never shut down: CameraX may still deliver a result after the screen has been left.
+private val cameraWork = Dispatchers.IO.asExecutor()
+
+@Composable
+private fun Preview(controller: LifecycleCameraController, onView: (PreviewView) -> Unit) {
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        controller.bindToLifecycle(owner)
+        onDispose { controller.unbind() }
+    }
+    AndroidView(
+        factory = { context ->
+            PreviewView(context).also {
+                // TextureView respects Compose clipping and overlays.
+                it.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                it.controller = controller
+                onView(it)
+            }
+        },
+        modifier = Modifier.fillMaxSize().clipToBounds()
+    )
+}
+
+/** Turns the capture into an upright JPEG of the area inside the frame. */
+private fun cardJpeg(image: ImageProxy, viewWidth: Int, viewHeight: Int): ByteArray {
+    val source = image.toBitmap()
+    val visible = image.cropRect
+    val rotation = Matrix().apply { postRotate(image.imageInfo.rotationDegrees.toFloat()) }
+    val upright = Bitmap.createBitmap(
+        source, visible.left, visible.top, visible.width(), visible.height(), rotation, true
+    )
+    val (x, y, width, height) = cropFor(viewWidth, viewHeight, upright.width, upright.height)
+    // The PC does not use more detail than this.
+    val scale = minOf(1f, 1800f / width, 2400f / height)
+    val card = Bitmap.createBitmap(upright, x, y, width, height, Matrix().apply { postScale(scale, scale) }, true)
+    return ByteArrayOutputStream().use {
+        card.compress(Bitmap.CompressFormat.JPEG, 92, it)
+        it.toByteArray()
+    }
+}
+
+@Composable
+fun CardCamera(busy: Boolean, onPhoto: (ByteArray) -> Unit, onError: (String) -> Unit) = WithCamera {
+    val context = LocalContext.current
+    val controller = remember {
+        LifecycleCameraController(context).apply {
+            setEnabledUseCases(CameraController.IMAGE_CAPTURE)
+            imageCaptureMode = ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
+            imageCaptureResolutionSelector = ResolutionSelector.Builder()
+                .setResolutionStrategy(
+                    ResolutionStrategy(Size(3264, 2448), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+                )
+                .build()
+        }
+    }
+    var view by remember { mutableStateOf<PreviewView?>(null) }
+    var taking by remember { mutableStateOf(false) }
+    var torch by remember { mutableStateOf(false) }
+    val photo by rememberUpdatedState(onPhoto)
+    val failed by rememberUpdatedState(onError)
+    val failure = stringResource(R.string.error_photo)
+
+    fun take() {
+        val preview = view ?: return
+        val width = preview.width
+        val height = preview.height
+        if (width == 0 || height == 0) return
+        taking = true
+        val main = ContextCompat.getMainExecutor(context)
+        try {
+            controller.takePicture(cameraWork, object : ImageCapture.OnImageCapturedCallback() {
+                override fun onCaptureSuccess(image: ImageProxy) {
+                    val jpeg = try {
+                        image.use { cardJpeg(it, width, height) }
+                    } catch (_: Exception) {
+                        null
+                    } catch (_: OutOfMemoryError) {
+                        null
+                    }
+                    main.execute {
+                        taking = false
+                        if (jpeg != null) photo(jpeg) else failed(failure)
+                    }
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    main.execute {
+                        taking = false
+                        failed(failure)
+                    }
+                }
+            })
+        } catch (_: IllegalStateException) {
+            // The camera is still starting.
+            taking = false
+        }
+    }
+
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // The buttons sit below the preview, so they never cover the card.
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            Preview(controller) { view = it }
+            Canvas(Modifier.fillMaxSize()) {
+                val frame = cardFrame(size.width, size.height)
+                drawRoundRect(
+                    color = Color(0xFFD6EF77),
+                    topLeft = Offset(frame.left, frame.top),
+                    size = androidx.compose.ui.geometry.Size(frame.width, frame.height),
+                    cornerRadius = CornerRadius(14.dp.toPx()),
+                    style = Stroke(3.dp.toPx())
+                )
+            }
+            if (busy || taking) Column(
+                Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                CircularProgressIndicator(color = Color(0xFFD6EF77))
+                if (busy) Text(stringResource(R.string.recognizing), color = Color.White)
+            }
+        }
+        Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(::take, enabled = !busy && !taking) { Text(stringResource(R.string.scan)) }
+            FilledTonalButton({
+                torch = !torch
+                controller.enableTorch(torch)
+            }) { Text(stringResource(if (torch) R.string.light_off else R.string.light_on)) }
+        }
+    }
+}
+
+private fun readQr(image: ImageProxy): String? {
+    val plane = image.planes[0]
+    val buffer = plane.buffer
+    // The last row may be shorter than the row stride.
+    val data = ByteArray(plane.rowStride * image.height)
+    buffer.get(data, 0, minOf(buffer.remaining(), data.size))
+    val source = PlanarYUVLuminanceSource(
+        data, plane.rowStride, image.height, 0, 0, image.width, image.height, false
+    )
+    return try {
+        QRCodeReader().decode(
+            BinaryBitmap(HybridBinarizer(source)),
+            mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE), DecodeHintType.TRY_HARDER to true)
+        ).text
+    } catch (_: ReaderException) {
+        null
+    }
+}
+
+/** Calls onPairing once, as soon as the QR code of the desktop program is in view. */
+@Composable
+fun QrCamera(onPairing: (Pairing) -> Unit) = WithCamera {
+    val context = LocalContext.current
+    val found by rememberUpdatedState(onPairing)
+    val controller = remember {
+        LifecycleCameraController(context).apply { setEnabledUseCases(CameraController.IMAGE_ANALYSIS) }
+    }
+    DisposableEffect(Unit) {
+        val main = ContextCompat.getMainExecutor(context)
+        var done = false
+        controller.setImageAnalysisAnalyzer(cameraWork) { image ->
+            image.use {
+                val pairing = if (done) null else readQr(it)?.let(::parsePairing)
+                if (pairing != null) {
+                    done = true
+                    main.execute { found(pairing) }
+                }
+            }
+        }
+        onDispose { controller.clearImageAnalysisAnalyzer() }
+    }
+    Preview(controller) {}
+}

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">My Dex</string>
+    <string name="connect_title">Connect to your PC</string>
+    <string name="connect_help">On the PC, open My Dex, choose “Phone” and allow connections from the local network. Phone and PC must be on the same network.</string>
+    <string name="scan_qr">Scan QR code</string>
+    <string name="manual">Or type the details</string>
+    <string name="address">Address</string>
+    <string name="port">Port</string>
+    <string name="code">Pairing code</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Unpair</string>
+    <string name="cancel">Cancel</string>
+    <string name="card_language">Cards: %1$s</string>
+    <string name="scan">Scan</string>
+    <string name="search">Search</string>
+    <string name="binders">Binders</string>
+    <string name="light_on">Light on</string>
+    <string name="light_off">Light off</string>
+    <string name="recognizing">The PC is reading the card …</string>
+    <string name="camera_needed">My Dex needs the camera to photograph cards and to read the QR code.</string>
+    <string name="allow_camera">Allow camera</string>
+    <string name="next_card">Next card</string>
+    <string name="no_matches">No matching card found. Check the card language and take another photo.</string>
+    <string name="matches">%1$d results. Select the matching printing.</string>
+    <string name="first_matches">Showing %1$d of %2$d results.</string>
+    <string name="search_hint">Card name or number</string>
+    <string name="card_count">Cards: %1$d</string>
+    <string name="all_binders">← All binders</string>
+    <string name="empty_binder">This binder is empty.</string>
+    <string name="back">← Back</string>
+    <string name="retry">Retry</string>
+    <string name="no_price">No market price available</string>
+    <string name="in_binder">In %1$s ×%2$d</string>
+    <string name="no_binder">Create a binder on the PC first.</string>
+    <string name="add_to_binder">Add to binder</string>
+    <string name="added">Added to the binder.</string>
+    <string name="error_code">The pairing code is not valid. Unpair and scan the QR code again.</string>
+    <string name="error_blocked">Too many failed attempts. Wait a minute.</string>
+    <string name="error_busy">The PC is still reading another card.</string>
+    <string name="error_unreachable">The PC cannot be reached. Is My Dex running with the phone connection allowed, and are both on the same network? From Android 17 the app also needs the “Nearby devices” permission.</string>
+    <string name="error_answer">The PC sent an unexpected answer. Are both apps up to date?</string>
+    <string name="error_photo">Could not take the photo.</string>
+</resources>
