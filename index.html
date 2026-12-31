@@ -7,6 +7,7 @@
   <title>My Dex</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="renderer.js"></script>
+  <script defer src="companion.js"></script>
 </head>
 <body>
   <header class="title-bar">
@@ -24,6 +25,7 @@
       <button id="binder-tab">▤　 Binder</button>
       <ul id="binder-nav" class="binder-nav" aria-label="Sammlungen" hidden></ul>
       <button id="pokedex-tab">◉　 Pokédex</button>
+      <button id="companion-tab"><span aria-hidden="true">☏　 </span>Handy</button>
       <button id="themes-tab"><span aria-hidden="true">◈　 </span>Themes</button>
     </nav>
     <div class="sidebar-foot">Pokémon Sammelkarten</div>
@@ -122,6 +124,27 @@
       </div>
       <p id="pokedex-status" role="status"></p>
       <ul id="pokedex-list"></ul>
+    </section>
+    <section id="companion" aria-labelledby="companion-title" hidden>
+      <h1 id="companion-title">Handy</h1>
+      <p class="intro">Nutze die My-Dex-App auf deinem Android-Handy als Kamera. Handy und PC müssen im selben Netzwerk sein.</p>
+      <div class="panel companion-panel">
+        <label><input id="companion-enabled" type="checkbox" role="switch"> <span>Verbindung im lokalen Netzwerk erlauben</span></label>
+        <small>Die Verbindung ist unverschlüsselt. Erlaube sie nur in Netzwerken, denen du vertraust.</small>
+        <p id="companion-status" role="status"></p>
+        <div id="companion-pairing" hidden>
+          <canvas id="companion-qr" role="img" aria-label="QR-Code zum Koppeln"></canvas>
+          <div>
+            <p>Scanne diesen QR-Code in der Handy-App oder gib die Daten dort von Hand ein.</p>
+            <dl>
+              <dt>Adresse</dt><dd id="companion-address"></dd>
+              <dt>Port</dt><dd id="companion-port"></dd>
+              <dt>Kopplungscode</dt><dd id="companion-code"></dd>
+            </dl>
+            <button id="companion-reset" type="button">Neuen Code erzeugen</button>
+          </div>
+        </div>
+      </div>
     </section>
     <section id="themes" aria-labelledby="themes-title" hidden>
       <h1 id="themes-title">Themes</h1>

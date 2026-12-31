@@ -219,6 +219,17 @@ dialog::backdrop { background: #10160e99; }
   .workspace { grid-template-columns: 1fr; }
 }
 
+.companion-panel { max-width: 720px; }
+.companion-panel > label { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; }
+.companion-panel input { accent-color: var(--focus); }
+#companion-status:empty { display: none; }
+#companion-pairing { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 16px; align-items: start; }
+#companion-qr { width: 240px; height: 240px; border-radius: 10px; }
+#companion-pairing > div { flex: 1 1 260px; }
+#companion-pairing dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; }
+#companion-pairing dt { color: var(--muted); }
+#companion-pairing dd { margin: 0; font-weight: 700; font-family: Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+
 .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 #theme { font-size: 12px; font-weight: 700; }
 #theme[aria-pressed="true"] { border-color: var(--hover); }

@@ -30,6 +30,25 @@ On Windows, run `npm ci` followed by `npm run dist:win`. The installer, its bloc
 
 Text recognition runs locally. The first scan needs an internet connection to download the OCR language data. The TCGdex catalog, card images, and price lookups also require internet access. Collections are stored locally in the Electron user profile. Market prices apply to the displayed price type and printing and exclude card condition, grading, and individual selling costs.
 
+## Android companion app
+
+The app in [`android/`](android/) turns an Android phone (8.0 or later) into the camera for My Dex. Photograph a card, pick the printing on the phone, and add it to a binder. You can also search the catalog and browse your binders. Card recognition and your collections stay on the PC.
+
+1. Put the PC and the phone on the same network.
+2. In My Dex on the PC, open **Handy** (Phone) and switch on *Allow connections from the local network*. If Windows Firewall asks, allow private networks.
+3. In the phone app, tap **Scan QR code** and point it at the code on the PC.
+
+The PC app has to be running while you use the phone. The connection is not encrypted, so only switch it on in networks you trust. The API is described in [`companion-api.md`](companion-api.md).
+
+To build the app, open `android/` in Android Studio, or run this with JDK 17 or later and an Android SDK (`ANDROID_HOME`):
+
+```powershell
+cd android
+.\gradlew.bat assembleDebug
+```
+
+The result is `android/app/build/outputs/apk/debug/app-debug.apk`.
+
 ## Expansion filter
 
 The scanner dropdown uses a bundled snapshot of 746 Cardmarket entries from the public I.R.I.S. directory (`cardmarket-expansions.json`). Entries are matched to TCGdex by unique French or English set names. Linked expansions appear in the selected card language and filter both scan results and manual searches. Entries without a match or a catalog in the selected language are grayed out.

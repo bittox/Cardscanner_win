@@ -9,5 +9,13 @@ contextBridge.exposeInMainWorld('cards', {
   referenceImage: (language, id) => ipcRenderer.invoke('reference-image', { language, id }),
   catalog: language => ipcRenderer.invoke('catalog', language),
   card: (language, id) => ipcRenderer.invoke('card', language, id),
-  recognize: (image, language) => ipcRenderer.invoke('ocr', image, language)
+  recognize: (image, language) => ipcRenderer.invoke('ocr', image, language),
+  companion: {
+    state: () => ipcRenderer.invoke('companion-state'),
+    ready: () => ipcRenderer.invoke('companion-ready'),
+    setEnabled: enabled => ipcRenderer.invoke('companion-enable', enabled),
+    reset: () => ipcRenderer.invoke('companion-reset'),
+    reply: (id, result) => ipcRenderer.invoke('companion-reply', id, result),
+    onRequest: callback => ipcRenderer.on('companion-request', (event, request) => callback(request))
+  }
 });

@@ -22,6 +22,8 @@ const { open, writeFile } = require('node:fs/promises');
 const { join } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { createWorker } = require('tesseract.js');
+const QRCode = require('qrcode');
+const { createCompanion } = require('./companion.cjs');
 const expansions = require('./cardmarket-expansions.json');
 const pokedex = require('./pokedex.json');
 
@@ -128,6 +130,59 @@ handle('ocr', async (regions, language) => {
   }
 });
 
+// The binders and the scan pipeline live in the renderer, so API requests are
+// forwarded there and answered through the 'companion-reply' channel.
+function setUpCompanion(window) {
+  const pending = new Map();
+  let requestId = 0;
+  let ready = false;
+  const companion = createCompanion({
+    file: join(app.getPath('userData'), 'companion.json'),
+    version: app.getVersion(),
+    dispatch: (action, params) => new Promise((resolve, reject) => {
+      if (!ready || window.isDestroyed()) {
+        reject(Object.assign(Error('My Dex ist noch nicht bereit.'), { status: 503 }));
+        return;
+      }
+      const id = ++requestId;
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(Object.assign(Error('My Dex hat nicht rechtzeitig geantwortet.'), { status: 504 }));
+      }, action === 'scan' ? 120000 : 40000);
+      pending.set(id, { resolve, reject, timer });
+      window.webContents.send('companion-request', { id, action, params });
+    })
+  });
+
+  // A minimized window must keep scanning at full speed while the phone is in use.
+  const publish = state => {
+    window.webContents.setBackgroundThrottling(!state.running);
+    return { ...state, qr: qrMatrix(state.uri) };
+  };
+  const qrMatrix = text => {
+    const { modules } = QRCode.create(text, { errorCorrectionLevel: 'M' });
+    return { size: modules.size, data: Array.from(modules.data) };
+  };
+
+  handle('companion-reply', (id, result) => {
+    const request = pending.get(id);
+    if (!request) return;
+    pending.delete(id);
+    clearTimeout(request.timer);
+    if (result.ok) request.resolve(result.value);
+    else request.reject(Object.assign(Error(result.message), { status: result.status }));
+  });
+  handle('companion-state', async () => publish(companion.state()));
+  handle('companion-enable', async enabled => publish(await companion.setEnabled(enabled === true)));
+  handle('companion-reset', async () => publish(await companion.reset()));
+  // The renderer calls this once its request listener is installed.
+  handle('companion-ready', async () => {
+    ready = true;
+    await companion.start();
+    return publish(companion.state());
+  });
+}
+
 app.whenReady().then(() => {
   const desktop = session.defaultSession;
   desktop.setPermissionCheckHandler((contents, permission, origin, details) =>
@@ -158,6 +213,7 @@ app.whenReady().then(() => {
     return { action: 'deny' };
   });
   window.webContents.on('will-navigate', event => event.preventDefault());
+  setUpCompanion(window);
   window.loadFile('index.html');
 
   if (app.isPackaged && process.platform === 'win32') {

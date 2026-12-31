@@ -62,7 +62,16 @@ function initializeLanguage() {
     "Karte verschieben": "Move card",
     "Zielbinder": "Destination binder",
     "Verschieben": "Move",
-    "Abbrechen": "Cancel"
+    "Abbrechen": "Cancel",
+    "Handy": "Phone",
+    "Nutze die My-Dex-App auf deinem Android-Handy als Kamera. Handy und PC müssen im selben Netzwerk sein.": "Use the My Dex app on your Android phone as the camera. Phone and PC must be on the same network.",
+    "Verbindung im lokalen Netzwerk erlauben": "Allow connections from the local network",
+    "Scanne diesen QR-Code in der Handy-App oder gib die Daten dort von Hand ein.": "Scan this QR code in the phone app or type the details there.",
+    "Adresse": "Address",
+    "Kopplungscode": "Pairing code",
+    "Neuen Code erzeugen": "Create a new code",
+    "QR-Code zum Koppeln": "Pairing QR code",
+    "Die Verbindung ist unverschlüsselt. Erlaube sie nur in Netzwerken, denen du vertraust.": "The connection is not encrypted. Only allow it on networks you trust."
 };
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const bindings = [];
@@ -522,7 +531,7 @@ function cardLabel(card) {
 }
 
 function openView(view) {
-  for (const [id, tab] of [['scanner', 'scan-tab'], ['binder'], ['pokedex', 'pokedex-tab'], ['themes', 'themes-tab']]) {
+  for (const [id, tab] of [['scanner', 'scan-tab'], ['binder'], ['pokedex', 'pokedex-tab'], ['companion', 'companion-tab'], ['themes', 'themes-tab']]) {
     $(id).hidden = view !== id;
     if (tab) $(tab).setAttribute('aria-current', view === id ? 'page' : 'false');
   }
@@ -1058,6 +1067,18 @@ async function rankByArtwork(matches, signatures, lang) {
   return matches.sort((a, b) => b.score - a.score);
 }
 
+async function findMatches(cards, text, evidence, expansion, lang, onArtwork) {
+  const candidates = expansion
+    ? cards.filter(card => card.id === expansion.setId + '-' + card.localId)
+    : cards;
+  const matches = candidates.map(card => ({ card, score: scoreCard(card, text, evidence) }))
+    .filter(match => match.score > 0).sort((a, b) => b.score - a.score);
+  if (!evidence?.artwork || matches.length <= 1) return matches.map(match => match.card);
+  onArtwork?.();
+  const ranked = await rankByArtwork(matches, evidence.artwork, lang);
+  return ranked.map(match => match.card);
+}
+
 async function search(text, evidence = null, task = ++revision, lang = language(),
   expansion = expansions.find(entry => entry.id === $('expansion').value)) {
   $('results').replaceChildren();
@@ -1070,18 +1091,10 @@ async function search(text, evidence = null, task = ++revision, lang = language(
       renderResults([], lang);
       return;
     }
-    const candidates = expansion
-      ? cards.filter(card => card.id === expansion.setId + '-' + card.localId)
-      : cards;
-    const matches = candidates.map(card => ({ card, score: scoreCard(card, text, evidence) }))
-      .filter(match => match.score > 0).sort((a, b) => b.score - a.score);
-    if (evidence?.artwork && matches.length > 1) {
+    const matches = await findMatches(cards, text, evidence, expansion, lang, () => {
       $('status').textContent = t("Kartenmotive werden verglichen …", "Comparing card artwork …");
-      const ranked = await rankByArtwork(matches, evidence.artwork, lang);
-      if (task === revision) renderResults(ranked.map(match => match.card), lang);
-    } else {
-      renderResults(matches.map(match => match.card), lang);
-    }
+    });
+    if (task === revision) renderResults(matches, lang);
   } catch (error) {
     if (task === revision) $('status').textContent = t("Kartensuche fehlgeschlagen. ", "Card lookup failed. ") + errorText(error);
   }
@@ -1191,6 +1204,37 @@ async function scanSnapshot(source, x, y, width, height, task) {
   return best;
 }
 
+// Reads text and artwork from an upright picture that contains just the card.
+async function readCard(snapshot, lang) {
+  const region = async (left, top, widthFraction, heightFraction, enhance) => {
+    const canvas = document.createElement('canvas');
+    const cropWidth = snapshot.width * widthFraction;
+    const cropHeight = snapshot.height * heightFraction;
+    const scale = Math.min(3, 1500 / cropWidth, 1800 / cropHeight);
+    canvas.width = Math.max(1, Math.round(cropWidth * scale));
+    canvas.height = Math.max(1, Math.round(cropHeight * scale));
+    const context = canvas.getContext('2d');
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(snapshot, snapshot.width * left, snapshot.height * top, cropWidth, cropHeight,
+      0, 0, canvas.width, canvas.height);
+    if (enhance) enhanceScanText(context, canvas.width, canvas.height);
+    const type = enhance ? 'image/png' : 'image/jpeg';
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, type, 0.94));
+    return new Uint8Array(await blob.arrayBuffer());
+  };
+  const artwork = scanArtwork(snapshot);
+  const regions = await Promise.all([
+    region(0, 0, 1, 0.25, true),
+    region(0.20, 0.13, 0.48, 0.09, true),
+    region(0, 0.73, 1, 0.27, true),
+    region(0, 0.83, 0.62, 0.17, true),
+    region(0.38, 0.83, 0.62, 0.17, true),
+    region(0, 0, 1, 1, false)
+  ]);
+  const result = await window.cards.recognize(regions, lang);
+  return { ...scanEvidence(result), artwork };
+}
+
 async function scan(source, x, y, width, height) {
   if (scanning) return;
   scanning = true;
@@ -1208,33 +1252,8 @@ async function scan(source, x, y, width, height) {
     const snapshot = await scanSnapshot(source, x, y, width, height, task);
     if (task !== revision) return;
     $('status').textContent = t("Texterkennung läuft. Beim ersten Scan werden Sprachdaten geladen …", "Reading the card. The first scan downloads language data …");
-    const region = async (left, top, widthFraction, heightFraction, enhance) => {
-      const canvas = document.createElement('canvas');
-      const cropWidth = snapshot.width * widthFraction;
-      const cropHeight = snapshot.height * heightFraction;
-      const scale = Math.min(3, 1500 / cropWidth, 1800 / cropHeight);
-      canvas.width = Math.max(1, Math.round(cropWidth * scale));
-      canvas.height = Math.max(1, Math.round(cropHeight * scale));
-      const context = canvas.getContext('2d');
-      context.imageSmoothingQuality = 'high';
-      context.drawImage(snapshot, snapshot.width * left, snapshot.height * top, cropWidth, cropHeight,
-        0, 0, canvas.width, canvas.height);
-      if (enhance) enhanceScanText(context, canvas.width, canvas.height);
-      const type = enhance ? 'image/png' : 'image/jpeg';
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, type, 0.94));
-      return new Uint8Array(await blob.arrayBuffer());
-    };
-    const artwork = scanArtwork(snapshot);
-    const regions = await Promise.all([
-      region(0, 0, 1, 0.25, true),
-      region(0.20, 0.13, 0.48, 0.09, true),
-      region(0, 0.73, 1, 0.27, true),
-      region(0, 0.83, 0.62, 0.17, true),
-      region(0.38, 0.83, 0.62, 0.17, true),
-      region(0, 0, 1, 1, false)
-    ]);
-    const result = await window.cards.recognize(regions, lang);
-    if (task === revision) await search('', { ...scanEvidence(result), artwork }, task, lang, expansion);
+    const evidence = await readCard(snapshot, lang);
+    if (task === revision) await search('', evidence, task, lang, expansion);
   } catch (error) {
     if (task === revision) $('status').textContent = t("Scan fehlgeschlagen. ", "Scan failed. ") + errorText(error);
   } finally {
