@@ -14,6 +14,7 @@ The desktop program serves this API while **Phone** → *Allow connections from 
 | `POST /scan?language=de\|en` | upright JPEG showing just the card, up to 8 MB | `{total, matches: [card]}`, best match first, at most 30 |
 | `GET /search?language=de\|en&q=…` | | same as `/scan` |
 | `GET /cards/{language}/{id}` | | card with `rarity`, `prices: [{source, currency, label, amount}]`, `owned: [{binderId, binderName, quantity}]` |
+| `GET /theme` | | `{type, mode}`: the theme chosen on the PC; `type` 0 (default) to 18, `mode` `light` or `dark` |
 | `GET /binders` | | `{defaultBinderId, binders: [{id, name, cards}]}` |
 | `GET /binders/{id}` | | `{id, name, cards: [card + quantity, cardmarketEur]}` |
 | `POST /binders/{id}/cards` | `{"language":"de","cardId":"swsh1-25","delta":1}` (`1` or `-1`) | `{quantity}` |

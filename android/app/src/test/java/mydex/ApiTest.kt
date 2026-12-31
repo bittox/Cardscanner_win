@@ -42,6 +42,7 @@ class ApiTest {
         val pairing = parsePairing(uri!!)!!
         val api = Api(pairing)
         assertTrue(api.connect().isNotEmpty())
+        assertTrue(api.theme().type in 0..18)
 
         val scanned = api.scan(File(photo!!).readBytes(), "de")
         val card = scanned.cards.first()

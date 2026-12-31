@@ -2,34 +2,38 @@ package mydex
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color.TRANSPARENT
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -37,9 +41,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,7 +51,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,31 +58,16 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent { Theme { Surface(Modifier.fillMaxSize()) { App() } } }
+        // Title bar and navigation are dark in every theme, so the system icons stay light.
+        enableEdgeToEdge(SystemBarStyle.dark(TRANSPARENT), SystemBarStyle.dark(TRANSPARENT))
+        setContent { App() }
     }
-}
-
-// The colours of the desktop program.
-@Composable
-private fun Theme(content: @Composable () -> Unit) {
-    val colors = if (isSystemInDarkTheme()) darkColorScheme(
-        primary = Color(0xFFD6EF77), onPrimary = Color(0xFF24281F),
-        secondaryContainer = Color(0xFF364332), onSecondaryContainer = Color(0xFFEBEEE5),
-        background = Color(0xFF191D18), surface = Color(0xFF191D18), surfaceContainer = Color(0xFF242A21),
-        onBackground = Color(0xFFEBEEE5), onSurface = Color(0xFFEBEEE5), onSurfaceVariant = Color(0xFFBEC7B6)
-    ) else lightColorScheme(
-        primary = Color(0xFF4F6B24), onPrimary = Color.White,
-        secondaryContainer = Color(0xFFD6EF77), onSecondaryContainer = Color(0xFF24281F),
-        background = Color(0xFFF5F4ED), surface = Color(0xFFF5F4ED), surfaceContainer = Color(0xFFE8EBDD),
-        onBackground = Color(0xFF24281F), onSurface = Color(0xFF24281F), onSurfaceVariant = Color(0xFF656B5C)
-    )
-    MaterialTheme(colorScheme = colors, content = content)
 }
 
 /** Android 17 asks the user before an app may talk to devices on the local network. */
@@ -101,8 +86,14 @@ private fun LocalNetworkPermission() {
 
 @Composable
 private fun App(model: Model = viewModel()) {
-    LocalNetworkPermission()
-    if (model.pairing == null) ConnectScreen(model) else MainScreen(model)
+    val theme = model.theme
+    val dark = theme?.dark ?: isSystemInDarkTheme()
+    DexTheme(dexColors(theme?.type ?: 0, dark)) {
+        Surface(Modifier.fillMaxSize()) {
+            LocalNetworkPermission()
+            if (model.pairing == null) ConnectScreen(model) else MainScreen(model)
+        }
+    }
 }
 
 @Composable
@@ -112,6 +103,7 @@ private fun ConnectScreen(model: Model) {
     var port by rememberSaveable { mutableStateOf("47800") }
     var code by rememberSaveable { mutableStateOf("") }
     val manual = pairingOf(listOf(host), port, code)
+    val colors = LocalDex.current
 
     if (scanning) {
         BackHandler { scanning = false }
@@ -120,51 +112,60 @@ private fun ConnectScreen(model: Model) {
                 scanning = false
                 model.connect(it)
             }
-            Button({ scanning = false }, Modifier.padding(16.dp)) { Text(stringResource(R.string.cancel)) }
+            DexButton(stringResource(R.string.cancel), { scanning = false }, Modifier.padding(16.dp))
         }
         return
     }
 
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(stringResource(R.string.connect_title), style = MaterialTheme.typography.headlineMedium)
-        Text(stringResource(R.string.connect_help))
-        Button({ scanning = true }, Modifier.fillMaxWidth(), enabled = !model.connecting) {
-            Text(stringResource(R.string.scan_qr))
+    Column(Modifier.fillMaxSize()) {
+        TitleBar()
+        Column(
+            Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            PageHeader(stringResource(R.string.connect_title), stringResource(R.string.connect_help))
+            Column(Modifier.fillMaxWidth().panel().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                DexButton(
+                    stringResource(R.string.scan_qr), { scanning = true },
+                    Modifier.fillMaxWidth(), primary = true, enabled = !model.connecting
+                )
+                if (model.connecting) LinearProgressIndicator(Modifier.fillMaxWidth())
+                model.message?.let { Text(it, color = colors.focus) }
+                Text(stringResource(R.string.manual), color = colors.muted)
+                OutlinedTextField(
+                    host, { host = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(stringResource(R.string.address)) },
+                    placeholder = { Text("192.168.1.20") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+                )
+                OutlinedTextField(
+                    port, { port = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(stringResource(R.string.port)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+                OutlinedTextField(
+                    code, { code = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(stringResource(R.string.code)) },
+                    placeholder = { Text("XXXX-XXXX-XXXX") },
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false
+                    )
+                )
+                DexButton(
+                    stringResource(R.string.connect), { manual?.let(model::connect) },
+                    Modifier.fillMaxWidth(), enabled = manual != null && !model.connecting
+                )
+            }
         }
-        if (model.connecting) LinearProgressIndicator(Modifier.fillMaxWidth())
-        model.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Text(stringResource(R.string.manual), style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(
-            host, { host = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text(stringResource(R.string.address)) },
-            placeholder = { Text("192.168.1.20") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
-        )
-        OutlinedTextField(
-            port, { port = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text(stringResource(R.string.port)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-        )
-        OutlinedTextField(
-            code, { code = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text(stringResource(R.string.code)) },
-            placeholder = { Text("XXXX-XXXX-XXXX") },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false)
-        )
-        OutlinedButton(
-            { manual?.let(model::connect) }, Modifier.fillMaxWidth(),
-            enabled = manual != null && !model.connecting
-        ) { Text(stringResource(R.string.connect)) }
+        // Behind the light system icons at the bottom.
+        Box(Modifier.fillMaxWidth().background(colors.rail).windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainScreen(model: Model) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val colors = LocalDex.current
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(model.message) {
         model.message?.let {
@@ -172,6 +173,11 @@ private fun MainScreen(model: Model) {
             snackbar.showSnackbar(it)
             model.message = null
         }
+    }
+    // Pick up a theme changed on the PC.
+    LifecycleResumeEffect(tab) {
+        model.refreshTheme()
+        onPauseOrDispose {}
     }
     val card = model.selected
     if (card != null) BackHandler { model.closeCard() }
@@ -181,18 +187,12 @@ private fun MainScreen(model: Model) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
-                actions = {
-                    TextButton({ model.chooseLanguage(if (model.language == "de") "en" else "de") }) {
-                        Text(stringResource(R.string.card_language, model.language.uppercase()))
-                    }
-                    TextButton(model::disconnect) { Text(stringResource(R.string.disconnect)) }
-                }
-            )
+            TitleBar {
+                TextButton(model::disconnect) { Text(stringResource(R.string.disconnect), color = colors.railText) }
+            }
         },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(containerColor = colors.rail) {
                 listOf(
                     R.string.scan to R.drawable.ic_camera,
                     R.string.search to R.drawable.ic_search,
@@ -205,7 +205,12 @@ private fun MainScreen(model: Model) {
                             tab = index
                         },
                         icon = { Icon(painterResource(icon), null) },
-                        label = { Text(stringResource(label)) }
+                        label = { Text(stringResource(label)) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = colors.accent, selectedTextColor = colors.accent,
+                            indicatorColor = colors.sidebarActive,
+                            unselectedIconColor = colors.railText, unselectedTextColor = colors.railText
+                        )
                     )
                 }
             }

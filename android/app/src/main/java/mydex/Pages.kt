@@ -1,9 +1,12 @@
 package mydex
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,33 +14,36 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import java.text.NumberFormat
 import java.util.Currency
@@ -45,21 +51,36 @@ import java.util.Currency
 private fun money(amount: Double, currency: String): String =
     NumberFormat.getCurrencyInstance().apply { this.currency = Currency.getInstance(currency) }.format(amount)
 
+private val PAGE_PADDING = PaddingValues(16.dp)
+
 @Composable
-private fun CardRow(card: Card, onClick: () -> Unit, extra: @Composable () -> Unit = {}) {
+private fun CardImage(card: Card, modifier: Modifier, high: Boolean = false, description: String? = null) {
+    AsyncImage(
+        card.image?.let { it + if (high) "/high.webp" else "/low.webp" }, description,
+        modifier.aspectRatio(63f / 88f).clip(RoundedCornerShape(6.dp)).background(LocalDex.current.imageBackground)
+    )
+}
+
+@Composable
+private fun CardFacts(card: Card) {
+    Text("${card.setName} · #${card.localId}", color = LocalDex.current.muted, fontSize = 13.sp)
+}
+
+/** A search or scan result, like .result on the desktop. */
+@Composable
+private fun CardRow(card: Card, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().panel(8).clickable(onClick = onClick).padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AsyncImage(card.image?.let { "$it/low.webp" }, null, Modifier.width(72.dp).aspectRatio(63f / 88f))
+        CardImage(card, Modifier.width(72.dp))
         Column(Modifier.weight(1f)) {
-            Text(card.name, style = MaterialTheme.typography.titleMedium)
-            Text("${card.setName} · #${card.localId}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            extra()
+            Text(card.name, fontWeight = FontWeight.Bold)
+            CardFacts(card)
         }
+        Text("›", color = LocalDex.current.muted, fontSize = 22.sp)
     }
-    HorizontalDivider()
 }
 
 @Composable
@@ -69,25 +90,34 @@ private fun MatchCount(matches: Matches) {
         matches.total > matches.cards.size -> stringResource(R.string.first_matches, matches.cards.size, matches.total)
         else -> stringResource(R.string.matches, matches.total)
     }
-    Text(text, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+    Text(text, color = LocalDex.current.muted, fontSize = 13.sp)
 }
 
 @Composable
 fun ScanPage(model: Model) {
     val result = model.scanResult
     if (result == null) {
-        CardCamera(model.busy, model::scan) { model.message = it }
+        Column(Modifier.fillMaxSize().padding(12.dp).panel().padding(12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.scan_title), Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                LanguageSelect(model)
+            }
+            CardCamera(model.busy, model::scan) { model.message = it }
+        }
         return
     }
     BackHandler { model.nextScan() }
-    Column {
-        Button(model::nextScan, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            Text(stringResource(R.string.next_card))
-        }
-        MatchCount(result)
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(result.cards, key = { it.id }) { card -> CardRow(card, { model.openCard(card) }) }
-        }
+    LazyColumn(
+        Modifier.fillMaxSize(), contentPadding = PAGE_PADDING,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item { PageHeader(stringResource(R.string.matching_title)) }
+        item { DexButton(stringResource(R.string.next_card), model::nextScan, Modifier.fillMaxWidth(), primary = true) }
+        item { MatchCount(result) }
+        items(result.cards, key = { it.id }) { card -> CardRow(card, { model.openCard(card) }) }
     }
 }
 
@@ -95,22 +125,36 @@ fun ScanPage(model: Model) {
 fun SearchPage(model: Model) {
     var query by rememberSaveable { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
+    val colors = LocalDex.current
     fun search() {
         keyboard?.hide()
         model.search(query)
     }
-    Column {
-        OutlinedTextField(
-            query, { query = it.take(100) },
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            singleLine = true,
-            label = { Text(stringResource(R.string.search_hint)) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { search() })
-        )
-        val result = model.searchResult ?: return@Column
-        MatchCount(result)
-        LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(
+        Modifier.fillMaxSize(), contentPadding = PAGE_PADDING,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item { PageHeader(stringResource(R.string.matching_title)) }
+        item { LanguageSelect(model) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    query, { query = it.take(100) },
+                    Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.search_hint)) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colors.control, unfocusedContainerColor = colors.control
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { search() })
+                )
+                DexButton(stringResource(R.string.search), ::search, primary = true, enabled = query.isNotBlank())
+            }
+        }
+        val result = model.searchResult
+        if (result != null) {
+            item { MatchCount(result) }
             items(result.cards, key = { it.id }) { card -> CardRow(card, { model.openCard(card) }) }
         }
     }
@@ -126,18 +170,23 @@ fun BinderPage(model: Model) {
     }
 
     if (openId == null) {
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize(), contentPadding = PAGE_PADDING,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item { PageHeader(stringResource(R.string.your_binders), stringResource(R.string.binders_intro)) }
             items(model.binders?.list.orEmpty(), key = { it.id }) { item ->
+                val colors = LocalDex.current
                 Column(
-                    Modifier.fillMaxWidth().clickable {
+                    Modifier.fillMaxWidth().panel(13).clickable {
                         openId = item.id
                         model.openBinder(item.id)
                     }.padding(16.dp)
                 ) {
-                    Text(item.name, style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.card_count, item.cards), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val standard = item.id == model.binders?.defaultId
+                    Text(item.name, fontWeight = FontWeight.Bold, color = if (standard) colors.focus else colors.text)
+                    Text(stringResource(R.string.card_count, item.cards), color = colors.muted, fontSize = 13.sp)
                 }
-                HorizontalDivider()
             }
         }
         return
@@ -148,22 +197,46 @@ fun BinderPage(model: Model) {
         model.closeBinder()
     }
     BackHandler { back() }
-    Column {
-        TextButton(::back, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.all_binders)) }
-        if (binder == null || binder.id != openId) return@Column
-        Text(binder.name, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.headlineSmall)
-        if (binder.cards.isEmpty()) Text(stringResource(R.string.empty_binder), Modifier.padding(16.dp))
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(binder.cards, key = { it.language + ":" + it.id }) { card ->
-                CardRow(card, { model.openCard(card) }) {
-                    card.cardmarketEur?.let { Text("Cardmarket · ${money(it, "EUR")}") }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton({ model.change(binder.id, card, -1) }, enabled = !model.busy) { Text("−") }
-                        Text("${card.quantity}", Modifier.padding(horizontal = 16.dp))
-                        OutlinedButton({ model.change(binder.id, card, 1) }, enabled = !model.busy) { Text("+") }
-                    }
-                }
+    val shown = binder?.takeIf { it.id == openId }
+    LazyVerticalGrid(
+        GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PAGE_PADDING,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DexButton(stringResource(R.string.all_binders), ::back)
+                if (shown != null) PageHeader(shown.name)
+                if (shown?.cards?.isEmpty() == true) Text(stringResource(R.string.empty_binder))
             }
+        }
+        items(shown?.cards.orEmpty(), key = { it.language + ":" + it.id }) { card ->
+            BinderTile(model, openId!!, card)
+        }
+    }
+}
+
+/** A card in a binder, like .tile on the desktop. */
+@Composable
+private fun BinderTile(model: Model, binderId: String, card: Card) {
+    val colors = LocalDex.current
+    Column(Modifier.panel(13).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(colors.imageBackground)
+                .clickable { model.openCard(card) }.padding(8.dp),
+            contentAlignment = Alignment.Center
+        ) { CardImage(card, Modifier.fillMaxWidth(), description = card.name) }
+        Text(card.name, fontWeight = FontWeight.Bold, maxLines = 1)
+        CardFacts(card)
+        Text(
+            card.cardmarketEur?.let { "Cardmarket · ${money(it, "EUR")}" } ?: stringResource(R.string.no_price),
+            color = colors.muted, fontSize = 13.sp, minLines = 2
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val compact = PaddingValues(horizontal = 4.dp)
+            DexButton("−", { model.change(binderId, card, -1) }, Modifier.width(46.dp), enabled = !model.busy, padding = compact)
+            Text("${card.quantity}", Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
+            DexButton("+", { model.change(binderId, card, 1) }, Modifier.width(46.dp), enabled = !model.busy, padding = compact)
         }
     }
 }
@@ -181,58 +254,65 @@ private fun priceLabel(label: String) = when (label) {
 fun CardPage(model: Model, card: Card) {
     val detail = model.detail
     val binders = model.binders
+    val colors = LocalDex.current
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        TextButton(model::closeCard) { Text(stringResource(R.string.back)) }
-        AsyncImage(
-            card.image?.let { "$it/high.webp" }, card.name,
-            Modifier.fillMaxWidth(0.65f).aspectRatio(63f / 88f).align(Alignment.CenterHorizontally)
-        )
-        Text(card.name, style = MaterialTheme.typography.headlineSmall)
-        Text("${card.setName} · #${card.localId}" + (detail?.rarity?.let { " · $it" } ?: ""))
-
-        if (detail == null) {
-            if (!model.busy) Button({ model.openCard(card) }) { Text(stringResource(R.string.retry)) }
-            return@Column
-        }
-        if (detail.prices.isEmpty()) Text(stringResource(R.string.no_price))
-        for (price in detail.prices) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${price.source} · ${priceLabel(price.label)}")
-                Text(money(price.amount, price.currency), style = MaterialTheme.typography.titleMedium)
-            }
-        }
-        for (holding in detail.owned) {
+        DexButton(stringResource(R.string.back), model::closeCard)
+        Column(
+            Modifier.fillMaxWidth().panel().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            CardImage(card, Modifier.fillMaxWidth(0.7f), high = true, description = card.name)
+            Text(card.name, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             Text(
-                stringResource(R.string.in_binder, holding.binderName, holding.quantity),
-                color = MaterialTheme.colorScheme.primary
+                "${card.setName} · #${card.localId}" + (detail?.rarity?.let { " · $it" } ?: ""),
+                color = colors.muted, fontSize = 13.sp, textAlign = TextAlign.Center
+            )
+            for (holding in detail?.owned.orEmpty()) {
+                Text(
+                    stringResource(R.string.in_binder, holding.binderName, holding.quantity),
+                    Modifier.clip(RoundedCornerShape(6.dp)).background(colors.ownershipBackground)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    color = colors.ownershipText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp
+                )
+            }
+
+            if (detail == null) {
+                if (!model.busy) DexButton(stringResource(R.string.retry), { model.openCard(card) })
+                return@Column
+            }
+            if (detail.prices.isEmpty()) Text(stringResource(R.string.no_price), color = colors.muted)
+            // One box per marketplace, side by side.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((source, prices) in detail.prices.groupBy { it.source }) {
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(colors.raised).padding(11.dp)
+                    ) {
+                        Text(source, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        for (price in prices) {
+                            Text(priceLabel(price.label), color = colors.muted, fontSize = 12.sp)
+                            Text(money(price.amount, price.currency), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            if (binders == null || binders.list.isEmpty()) {
+                Text(stringResource(R.string.no_binder))
+                return@Column
+            }
+            var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+            val target = binders.list.find { it.id == chosen }
+                ?: binders.list.find { it.id == binders.defaultId }
+                ?: binders.list.first()
+            DexSelect(binders.list, target, { it.name }, { chosen = it.id }, Modifier.fillMaxWidth())
+            DexButton(
+                stringResource(R.string.add_to_binder), { model.addSelected(target.id) },
+                Modifier.fillMaxWidth(), primary = true, enabled = !model.busy
             )
         }
-
-        if (binders == null || binders.list.isEmpty()) {
-            Text(stringResource(R.string.no_binder))
-            return@Column
-        }
-        var chosen by rememberSaveable { mutableStateOf<String?>(null) }
-        var menu by remember { mutableStateOf(false) }
-        val target = binders.list.find { it.id == chosen }
-            ?: binders.list.find { it.id == binders.defaultId }
-            ?: binders.list.first()
-        OutlinedButton({ menu = true }, Modifier.fillMaxWidth()) { Text(target.name + "  ▾") }
-        DropdownMenu(menu, { menu = false }) {
-            for (item in binders.list) {
-                DropdownMenuItem({ Text(item.name) }, {
-                    chosen = item.id
-                    menu = false
-                })
-            }
-        }
-        Button(
-            { model.addSelected(target.id) },
-            Modifier.fillMaxWidth().padding(bottom = 24.dp),
-            enabled = !model.busy
-        ) { Text(stringResource(R.string.add_to_binder)) }
     }
 }

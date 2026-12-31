@@ -99,6 +99,8 @@ async function changeQuantity({ binderId, language: lang, cardId, delta }) {
 }
 
 const companionActions = {
+  // The phone takes over the look chosen on the PC.
+  theme: () => ({ type: themeType, mode: document.documentElement.dataset.theme }),
   binders: () => ({
     defaultBinderId: defaultCollectionId,
     binders: collections.map(({ id, name, cards }) => ({

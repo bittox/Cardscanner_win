@@ -67,6 +67,9 @@ data class Binders(val defaultId: String?, val list: List<Binder>)
 data class BinderContent(val id: String, val name: String, val cards: List<Card>)
 data class Matches(val total: Int, val cards: List<Card>)
 
+/** The theme chosen on the PC: 0 is the default, 1 to 18 are the Pokémon types. */
+data class DexTheme(val type: Int, val dark: Boolean)
+
 /** An answer from the desktop program that reports a failure. */
 class ApiException(val status: Int, message: String) : IOException(message)
 
@@ -187,6 +190,11 @@ class Api(private val pairing: Pairing) {
                 Holding(it.getString("binderId"), it.getString("binderName"), it.getInt("quantity"))
             }
         )
+    }
+
+    fun theme(): DexTheme {
+        val json = request("/theme", readTimeout = 10_000)
+        return DexTheme(json.getInt("type").coerceIn(0, 18), json.getString("mode") == "dark")
     }
 
     fun binders(): Binders {

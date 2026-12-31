@@ -32,7 +32,7 @@ Text recognition runs locally. The first scan needs an internet connection to do
 
 ## Android companion app
 
-The app in [`android/`](android/) turns an Android phone (8.0 or later) into the camera for My Dex. Photograph a card, pick the printing on the phone, and add it to a binder. You can also search the catalog and browse your binders. Card recognition and your collections stay on the PC.
+The app in [`android/`](android/) turns an Android phone (8.0 or later) into the camera for My Dex. Photograph a card, pick the printing on the phone, and add it to a binder. You can also search the catalog and browse your binders. Card recognition and your collections stay on the PC. The app has the look of the desktop program and takes over the theme chosen there.
 
 1. Put the PC and the phone on the same network.
 2. In My Dex on the PC, open **Handy** (Phone) and switch on *Allow connections from the local network*. If Windows Firewall asks, allow private networks.

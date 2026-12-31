@@ -16,6 +16,13 @@ import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,9 +30,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -77,9 +82,10 @@ private fun WithCamera(content: @Composable () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(stringResource(R.string.camera_needed), textAlign = TextAlign.Center)
-        Button({ ask.launch(Manifest.permission.CAMERA) }, Modifier.padding(top = 16.dp)) {
-            Text(stringResource(R.string.allow_camera))
-        }
+        DexButton(
+            stringResource(R.string.allow_camera), { ask.launch(Manifest.permission.CAMERA) },
+            Modifier.padding(top = 16.dp), primary = true
+        )
     }
 }
 
@@ -181,34 +187,43 @@ fun CardCamera(busy: Boolean, onPhoto: (ByteArray) -> Unit, onError: (String) ->
         }
     }
 
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        // The buttons sit below the preview, so they never cover the card.
-        Box(Modifier.fillMaxWidth().weight(1f)) {
+    val colors = LocalDex.current
+    Column(Modifier.fillMaxSize()) {
+        // The viewfinder of the desktop. The buttons sit below it, so they never cover the card.
+        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(11.dp)).background(colors.sidebar)) {
             Preview(controller) { view = it }
             Canvas(Modifier.fillMaxSize()) {
                 val frame = cardFrame(size.width, size.height)
-                drawRoundRect(
-                    color = Color(0xFFD6EF77),
-                    topLeft = Offset(frame.left, frame.top),
-                    size = androidx.compose.ui.geometry.Size(frame.width, frame.height),
-                    cornerRadius = CornerRadius(14.dp.toPx()),
-                    style = Stroke(3.dp.toPx())
+                val window = RoundRect(
+                    frame.left, frame.top, frame.left + frame.width, frame.top + frame.height,
+                    CornerRadius(13.dp.toPx())
                 )
+                // Darken everything outside the card.
+                val outside = Path().apply {
+                    fillType = PathFillType.EvenOdd
+                    addRect(Rect(Offset.Zero, size))
+                    addRoundRect(window)
+                }
+                drawPath(outside, Color(0x55000000))
+                drawPath(Path().apply { addRoundRect(window) }, colors.accent, style = Stroke(2.dp.toPx()))
             }
             if (busy || taking) Column(
                 Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                CircularProgressIndicator(color = Color(0xFFD6EF77))
+                CircularProgressIndicator(color = colors.accent)
                 if (busy) Text(stringResource(R.string.recognizing), color = Color.White)
             }
         }
-        Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(::take, enabled = !busy && !taking) { Text(stringResource(R.string.scan)) }
-            FilledTonalButton({
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DexButton(
+                stringResource(R.string.scan), ::take,
+                Modifier.weight(1f), primary = true, enabled = !busy && !taking
+            )
+            DexButton(stringResource(if (torch) R.string.light_off else R.string.light_on), {
                 torch = !torch
                 controller.enableTorch(torch)
-            }) { Text(stringResource(if (torch) R.string.light_off else R.string.light_on)) }
+            })
         }
     }
 }

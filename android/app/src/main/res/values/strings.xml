@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">My Dex</string>
+    <string name="your_collection">YOUR COLLECTION</string>
+    <string name="scan_title">Scan a card</string>
+    <string name="matching_title">Card matching</string>
+    <string name="your_binders">Your binders</string>
+    <string name="binders_intro">Browse the collections saved on your PC.</string>
+    <string name="german">German</string>
+    <string name="english">English</string>
     <string name="connect_title">Connect to your PC</string>
     <string name="connect_help">On the PC, open My Dex, choose “Phone” and allow connections from the local network. Phone and PC must be on the same network.</string>
     <string name="scan_qr">Scan QR code</string>
@@ -11,7 +18,6 @@
     <string name="connect">Connect</string>
     <string name="disconnect">Unpair</string>
     <string name="cancel">Cancel</string>
-    <string name="card_language">Cards: %1$s</string>
     <string name="scan">Scan</string>
     <string name="search">Search</string>
     <string name="binders">Binders</string>

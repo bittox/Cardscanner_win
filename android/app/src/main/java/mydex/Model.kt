@@ -27,6 +27,29 @@ class Model(application: Application) : AndroidViewModel(application) {
     )
         private set
 
+    /** The last theme seen on the PC; null follows the phone's light or dark setting. */
+    var theme by mutableStateOf(
+        preferences.getString("theme", null)?.split(':')?.let { parts ->
+            parts[0].toIntOrNull()?.let { DexTheme(it.coerceIn(0, 18), parts.getOrNull(1) == "dark") }
+        }
+    )
+        private set
+
+    /** Silent: the look is not worth an error message, and older PC versions lack it. */
+    fun refreshTheme() {
+        val current = api ?: return
+        viewModelScope.launch {
+            try {
+                val loaded = withContext(Dispatchers.IO) { current.theme() }
+                if (current !== api) return@launch
+                theme = loaded
+                preferences.edit().putString("theme", "${loaded.type}:${if (loaded.dark) "dark" else "light"}").apply()
+            } catch (_: IOException) {
+            } catch (_: JSONException) {
+            }
+        }
+    }
+
     private var pending by mutableIntStateOf(0)
     val busy get() = pending > 0
 

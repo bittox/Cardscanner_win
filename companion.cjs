@@ -68,6 +68,7 @@ function cardId(value) {
 }
 
 const routes = [
+  ['GET', /^\/api\/v1\/theme$/, 'theme', () => ({})],
   ['GET', /^\/api\/v1\/binders$/, 'binders', () => ({})],
   ['GET', /^\/api\/v1\/binders\/([^/]{1,64})$/, 'binder', ([binderId]) => ({ binderId })],
   ['POST', /^\/api\/v1\/binders\/([^/]{1,64})\/cards$/, 'change', async ([binderId], url, request) => {
