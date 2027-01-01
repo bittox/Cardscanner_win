@@ -47,4 +47,7 @@
     <string name="error_unreachable">Der PC ist nicht erreichbar. Läuft My Dex mit erlaubter Handy-Verbindung, und sind beide im selben Netzwerk? Ab Android 17 braucht die App außerdem die Berechtigung „Geräte in der Nähe“.</string>
     <string name="error_answer">Der PC hat unerwartet geantwortet. Sind beide Apps aktuell?</string>
     <string name="error_photo">Das Foto konnte nicht aufgenommen werden.</string>
+    <string name="brightness">Helligkeit</string>
+    <string name="target_binder">Binder: %1$s</string>
+    <string name="count_in_binder">Im Binder: %1$d</string>
 </resources>

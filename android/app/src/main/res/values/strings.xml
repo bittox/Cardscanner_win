@@ -47,4 +47,7 @@
     <string name="error_unreachable">The PC cannot be reached. Is My Dex running with the phone connection allowed, and are both on the same network? From Android 17 the app also needs the “Nearby devices” permission.</string>
     <string name="error_answer">The PC sent an unexpected answer. Are both apps up to date?</string>
     <string name="error_photo">Could not take the photo.</string>
+    <string name="brightness">Brightness</string>
+    <string name="target_binder">Binder: %1$s</string>
+    <string name="count_in_binder">In binder: %1$d</string>
 </resources>

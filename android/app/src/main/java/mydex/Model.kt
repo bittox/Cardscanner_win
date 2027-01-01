@@ -50,6 +50,9 @@ class Model(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Exposure compensation of the camera, kept from one card to the next. */
+    var brightness by mutableIntStateOf(0)
+
     private var pending by mutableIntStateOf(0)
     val busy get() = pending > 0
 
@@ -68,6 +71,53 @@ class Model(application: Application) : AndroidViewModel(application) {
     var binder by mutableStateOf<BinderContent?>(null)
         private set
     private var openBinderId: String? = null
+
+    /** The binder that cards are added to, chosen on the phone; null means the default of the PC. */
+    private var chosenBinderId by mutableStateOf(preferences.getString("target", null))
+
+    val targetBinder: Binder?
+        get() = binders?.run {
+            list.find { it.id == chosenBinderId } ?: list.find { it.id == defaultId } ?: list.firstOrNull()
+        }
+
+    /** Copies per card in one binder, for the result lists. */
+    private var counts by mutableStateOf<Pair<String, Map<String, Int>>?>(null)
+
+    /** Null while the numbers of the target binder are not known. */
+    fun countInTarget(card: Card): Int? =
+        counts?.takeIf { it.first == targetBinder?.id }?.let { it.second[countKey(card)] ?: 0 }
+
+    private fun countKey(card: Card) = "${card.language}:${card.id}"
+
+    fun chooseBinder(id: String) {
+        chosenBinderId = id
+        preferences.edit().putString("target", id).apply()
+    }
+
+    fun loadCounts() {
+        val chosen = chosenBinderId
+        request({
+            val list = binders()
+            val target = list.list.find { it.id == chosen }
+                ?: list.list.find { it.id == list.defaultId }
+                ?: list.list.firstOrNull()
+            list to target?.let { binder(it.id) }
+        }) { (list, content) ->
+            binders = list
+            counts = content?.let { it.id to it.cards.associate { card -> countKey(card) to card.quantity } }
+        }
+    }
+
+    /** The button in a result list. */
+    fun addToTarget(card: Card) {
+        val target = targetBinder ?: return
+        request({ change(target.id, card.language, card.id, 1) }) { quantity ->
+            message = text(R.string.added)
+            counts?.takeIf { it.first == target.id }?.let {
+                counts = target.id to it.second + (countKey(card) to quantity)
+            }
+        }
+    }
 
     /** The card whose detail page is open, and its prices once loaded. */
     var selected by mutableStateOf<Card?>(null)
@@ -117,6 +167,7 @@ class Model(application: Application) : AndroidViewModel(application) {
         binders = null
         binder = null
         openBinderId = null
+        counts = null
         closeCard()
     }
 

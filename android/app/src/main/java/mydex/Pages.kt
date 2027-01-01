@@ -39,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -68,9 +70,11 @@ private fun CardFacts(card: Card) {
 
 /** A search or scan result, like .result on the desktop. */
 @Composable
-private fun CardRow(card: Card, onClick: () -> Unit) {
+private fun CardRow(model: Model, card: Card) {
+    val count = model.countInTarget(card)
+    val addLabel = stringResource(R.string.add_to_binder)
     Row(
-        Modifier.fillMaxWidth().panel(8).clickable(onClick = onClick).padding(10.dp),
+        Modifier.fillMaxWidth().panel(8).clickable { model.openCard(card) }.padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -78,9 +82,36 @@ private fun CardRow(card: Card, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(card.name, fontWeight = FontWeight.Bold)
             CardFacts(card)
+            if (count != null) Text(
+                stringResource(R.string.count_in_binder, count),
+                color = if (count > 0) LocalDex.current.focus else LocalDex.current.muted,
+                fontWeight = if (count > 0) FontWeight.Bold else FontWeight.Normal,
+                fontSize = 13.sp
+            )
         }
-        Text("›", color = LocalDex.current.muted, fontSize = 22.sp)
+        if (model.targetBinder != null) DexButton(
+            "+", { model.addToTarget(card) },
+            Modifier.width(52.dp).semantics { contentDescription = "$addLabel: ${card.name}" },
+            primary = true, enabled = !model.busy, padding = PaddingValues(horizontal = 4.dp)
+        )
     }
+}
+
+/** Which binder the "+" of the results adds to. */
+@Composable
+private fun TargetBinder(model: Model) {
+    val binders = model.binders ?: return
+    val target = model.targetBinder
+    if (target == null) {
+        Text(stringResource(R.string.no_binder))
+        return
+    }
+    DexSelect(
+        binders.list, target,
+        { if (it.id == target.id) stringResource(R.string.target_binder, it.name) else it.name },
+        { model.chooseBinder(it.id); model.loadCounts() },
+        Modifier.fillMaxWidth()
+    )
 }
 
 @Composable
@@ -105,11 +136,13 @@ fun ScanPage(model: Model) {
                 )
                 LanguageSelect(model)
             }
-            CardCamera(model.busy, model::scan) { model.message = it }
+            CardCamera(model.busy, model.brightness, { model.brightness = it }, model::scan) { model.message = it }
         }
         return
     }
     BackHandler { model.nextScan() }
+    // Also runs again after the card page, where copies may have been added.
+    LaunchedEffect(result) { model.loadCounts() }
     LazyColumn(
         Modifier.fillMaxSize(), contentPadding = PAGE_PADDING,
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -117,7 +150,8 @@ fun ScanPage(model: Model) {
         item { PageHeader(stringResource(R.string.matching_title)) }
         item { DexButton(stringResource(R.string.next_card), model::nextScan, Modifier.fillMaxWidth(), primary = true) }
         item { MatchCount(result) }
-        items(result.cards, key = { it.id }) { card -> CardRow(card, { model.openCard(card) }) }
+        item { TargetBinder(model) }
+        items(result.cards, key = { it.id }) { card -> CardRow(model, card) }
     }
 }
 
@@ -130,6 +164,8 @@ fun SearchPage(model: Model) {
         keyboard?.hide()
         model.search(query)
     }
+    val found = model.searchResult
+    LaunchedEffect(found) { if (found != null) model.loadCounts() }
     LazyColumn(
         Modifier.fillMaxSize(), contentPadding = PAGE_PADDING,
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -152,10 +188,10 @@ fun SearchPage(model: Model) {
                 DexButton(stringResource(R.string.search), ::search, primary = true, enabled = query.isNotBlank())
             }
         }
-        val result = model.searchResult
-        if (result != null) {
-            item { MatchCount(result) }
-            items(result.cards, key = { it.id }) { card -> CardRow(card, { model.openCard(card) }) }
+        if (found != null) {
+            item { MatchCount(found) }
+            item { TargetBinder(model) }
+            items(found.cards, key = { it.id }) { card -> CardRow(model, card) }
         }
     }
 }
@@ -304,11 +340,8 @@ fun CardPage(model: Model, card: Card) {
                 Text(stringResource(R.string.no_binder))
                 return@Column
             }
-            var chosen by rememberSaveable { mutableStateOf<String?>(null) }
-            val target = binders.list.find { it.id == chosen }
-                ?: binders.list.find { it.id == binders.defaultId }
-                ?: binders.list.first()
-            DexSelect(binders.list, target, { it.name }, { chosen = it.id }, Modifier.fillMaxWidth())
+            val target = model.targetBinder ?: return@Column
+            DexSelect(binders.list, target, { it.name }, { model.chooseBinder(it.id) }, Modifier.fillMaxWidth())
             DexButton(
                 stringResource(R.string.add_to_binder), { model.addSelected(target.id) },
                 Modifier.fillMaxWidth(), primary = true, enabled = !model.busy
